@@ -33,6 +33,20 @@ try {
   const guideUrl = new globalThis.URL("examples/guide/", serverUrl).href;
 
   browser = await browserType.launch({ headless: true });
+  const staticPage = await browser.newPage({ javaScriptEnabled: false });
+  await staticPage.goto(guideUrl, { waitUntil: "domcontentloaded" });
+  assert.match(await staticPage.locator("h1").innerText(), /Reactive UI/);
+  assert.equal(await staticPage.locator("main > section").count(), 10);
+  assert.match(
+    await staticPage.locator("#dom").innerText(),
+    /Start with static HTML/,
+  );
+  assert.equal(
+    await staticPage.locator("[data-guide-search-panel]").isHidden(),
+    true,
+  );
+  await staticPage.close();
+
   const page = await browser.newPage({
     viewport: { width: 1280, height: 900 },
   });

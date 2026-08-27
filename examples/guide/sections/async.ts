@@ -8,7 +8,7 @@ import {
   element,
   resource,
   signal,
-} from "../../../src/index.js";
+} from "flub.js";
 import { snippets } from "../snippets.js";
 import { CodeBlock, Section, errorMessage } from "../ui.js";
 
@@ -43,7 +43,7 @@ export function AsyncSection() {
   });
 }
 
-function ResourceDemo() {
+export function ResourceDemo() {
   const query = signal("signals");
   let requestNumber = 0;
 
@@ -148,7 +148,7 @@ function ResourceDemo() {
   });
 }
 
-function BoundaryDemo() {
+export function BoundaryDemo() {
   const explode = signal(false);
   return ErrorBoundary({
     children: () =>

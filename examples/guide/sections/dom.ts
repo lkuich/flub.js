@@ -1,4 +1,4 @@
-import { Div, Span, Text, element } from "../../../src/index.js";
+import { Div, Span, Text, element } from "flub.js";
 import { snippets } from "../snippets.js";
 import { CodeBlock, Section } from "../ui.js";
 
@@ -10,37 +10,63 @@ export function DomSection() {
     title: "Updates go directly to the DOM.",
     intro:
       "Elements are native immediately. Reactive bindings preserve node identity, focus, selection, and browser state.",
-    children: Div({
-      class: "diagram-layout",
-      children: [
-        ArchitectureDiagram(),
-        Div({
-          class: "prose-stack",
-          children: [
-            Text({
-              children:
-                "A signal updates its dependent text, property, class, style, or structural region.",
-            }),
-            element("ul", {
-              class: "check-list",
-              children: [
-                element("li", {
-                  children: "Native boolean and form-control properties",
-                }),
-                element("li", { children: "Namespace-correct SVG" }),
-                element("li", {
-                  children: "Event listeners with deterministic cleanup",
-                }),
-                element("li", {
-                  children: "Raw innerHTML intentionally rejected",
-                }),
-              ],
-            }),
-            CodeBlock({ label: "bindings.ts", code: snippets.bindings }),
-          ],
-        }),
-      ],
-    }),
+    children: [
+      Div({
+        class: "diagram-layout",
+        children: [
+          ArchitectureDiagram(),
+          Div({
+            class: "prose-stack",
+            children: [
+              Text({
+                children:
+                  "A signal updates its dependent text, property, class, style, or structural region.",
+              }),
+              element("ul", {
+                class: "check-list",
+                children: [
+                  element("li", {
+                    children: "Native boolean and form-control properties",
+                  }),
+                  element("li", { children: "Namespace-correct SVG" }),
+                  element("li", {
+                    children: "Event listeners with deterministic cleanup",
+                  }),
+                  element("li", {
+                    children: "Raw innerHTML intentionally rejected",
+                  }),
+                ],
+              }),
+              CodeBlock({ label: "bindings.ts", code: snippets.bindings }),
+            ],
+          }),
+        ],
+      }),
+      Div({
+        class: "split-grid static-rendering",
+        children: [
+          Div({
+            class: "prose-stack",
+            children: [
+              Text({ class: "overline", children: "Optional build step" }),
+              element("h3", { children: "Start with static HTML." }),
+              Text({
+                children:
+                  "@flub/static can render selected pages during a Vite build. Normal mount() applications do not change.",
+              }),
+              Text({
+                children:
+                  "Add enhance() for behavior on existing nodes, or mount independent interactive islands. No hydration pass is required.",
+              }),
+            ],
+          }),
+          CodeBlock({
+            label: "vite.config.ts + page.ts",
+            code: snippets.staticRendering,
+          }),
+        ],
+      }),
+    ],
   });
 }
 

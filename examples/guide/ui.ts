@@ -7,8 +7,8 @@ import {
   onCleanup,
   onMount,
   signal,
-} from "../../src/index.js";
-import type { Child } from "../../src/index.js";
+} from "flub.js";
+import type { Child } from "flub.js";
 import { highlightCode } from "./syntax.js";
 
 export interface CloseProps {
@@ -66,7 +66,7 @@ export function onOverlayMount({
 export function createCopyState(text: string) {
   const copied = signal(false);
   let resetTimer: number | undefined;
-  onCleanup(() => window.clearTimeout(resetTimer));
+  onCleanup(() => globalThis.clearTimeout(resetTimer));
 
   const copy = async (): Promise<void> => {
     await navigator.clipboard?.writeText(text);
@@ -133,6 +133,7 @@ export function CodeBlock({ label, code, dark = false }: CodeBlockProps) {
         children: [
           Span({ children: label }),
           Btn({
+            "data-guide-copy": true,
             onClick: copy,
             children: () => (copied() ? "copied ✓" : "copy"),
           }),

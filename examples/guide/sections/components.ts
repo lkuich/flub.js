@@ -1,4 +1,4 @@
-import { Code, Div, Grid, Heading, Text } from "../../../src/index.js";
+import { Code, Div, Grid, Heading, Text } from "flub.js";
 import { ComponentWorkbench } from "../components-demo.js";
 import {
   ComponentReference,

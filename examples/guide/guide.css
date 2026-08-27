@@ -21,6 +21,10 @@
   scroll-behavior: smooth;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 :root[data-theme="night"] {
   --paper: #171914;
   --paper-deep: #24271f;

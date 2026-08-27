@@ -9,8 +9,16 @@ import {
 } from "../../src/components.js";
 import { createContext, provide, useContext } from "../../src/context.js";
 import { ErrorBoundary, For, Portal, Show } from "../../src/control-flow.js";
-import { component, element, mount } from "../../src/dom.js";
-import { Button, Div, Input, Span, Svg } from "../../src/elements.js";
+import { component, element, enhance, mount } from "../../src/dom.js";
+import {
+  Button,
+  Div,
+  Input,
+  Option,
+  Select,
+  Span,
+  Svg,
+} from "../../src/elements.js";
 import { onCleanup, onMount } from "../../src/owner.js";
 import { nextTick, signal } from "../../src/reactive.js";
 import { resource } from "../../src/resource.js";
@@ -24,6 +32,34 @@ afterEach(() => {
 });
 
 describe("reactive DOM", () => {
+  it("enhances existing DOM without replacing it", () => {
+    const button = document.createElement("button");
+    button.textContent = "Existing";
+    document.body.append(button);
+    const mounted = vi.fn();
+    const cleaned = vi.fn();
+    const clicked = vi.fn();
+
+    dispose = enhance(document, () => {
+      onMount(mounted);
+      onCleanup(cleaned);
+      button.addEventListener("click", clicked);
+      return () => button.removeEventListener("click", clicked);
+    });
+
+    expect(document.querySelector("button")).toBe(button);
+    expect(mounted).toHaveBeenCalledOnce();
+    button.click();
+    expect(clicked).toHaveBeenCalledOnce();
+
+    dispose();
+    dispose = undefined;
+    button.click();
+    expect(clicked).toHaveBeenCalledOnce();
+    expect(cleaned).toHaveBeenCalledOnce();
+    expect(document.querySelector("button")).toBe(button);
+  });
+
   it("updates text while preserving element and text-node identity", async () => {
     const count = signal(0);
     let paragraph!: HTMLElement;
@@ -117,6 +153,27 @@ describe("reactive DOM", () => {
     expect(button.disabled).toBe(true);
     expect(button.getAttribute("disabled")).toBe("");
     expect(button.hasAttribute("title")).toBe(false);
+  });
+
+  it("selects an initial and reactive value after creating options", async () => {
+    const selected = signal("two");
+    let select!: HTMLSelectElement;
+
+    dispose = mount(document.body, () => {
+      select = Select({
+        value: selected,
+        children: [
+          Option({ value: "one", children: "One" }),
+          Option({ value: "two", children: "Two" }),
+        ],
+      });
+      return select;
+    });
+
+    expect(select.value).toBe("two");
+    selected.set("one");
+    await nextTick();
+    expect(select.value).toBe("one");
   });
 
   it("tracks nested class and style accessors", async () => {

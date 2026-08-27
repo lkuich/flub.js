@@ -1,4 +1,4 @@
-import { Div, Text, element } from "../../../src/index.js";
+import { Div, Text, element } from "flub.js";
 import { snippets } from "../snippets.js";
 import { CodeBlock, Section } from "../ui.js";
 

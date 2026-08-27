@@ -7,6 +7,12 @@ import {
   runWithOwner,
   type Cleanup,
 } from "./owner.js";
+import {
+  getDocument,
+  isDOMNode,
+  isStaticRendering,
+  isTextNode,
+} from "./platform.js";
 import { effect, untrack } from "./reactive.js";
 
 export type PrimitiveChild =
@@ -99,10 +105,6 @@ const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
 const ATTRIBUTE_ONLY = new Set(["form", "list", "role"]);
 
-function isNode(value: unknown): value is Node {
-  return typeof Node !== "undefined" && value instanceof Node;
-}
-
 function isIterable(value: unknown): value is Iterable<Child> {
   return (
     value !== null &&
@@ -126,13 +128,6 @@ function primitiveText(value: PrimitiveChild): string | null {
   return null;
 }
 
-function ownerDocument(): Document {
-  if (typeof document === "undefined") {
-    throw new Error("flub's DOM APIs require a browser document.");
-  }
-  return document;
-}
-
 export function removeNodes(nodes: readonly Node[]): void {
   for (const node of nodes) node.parentNode?.removeChild(node);
 }
@@ -147,7 +142,7 @@ function normalizeInto(parent: Node, child: Child): void {
     return;
   }
 
-  if (isNode(child)) {
+  if (isDOMNode(child)) {
     parent.appendChild(child);
     return;
   }
@@ -155,7 +150,7 @@ function normalizeInto(parent: Node, child: Child): void {
   const text = primitiveText(child as PrimitiveChild);
   if (text !== null) {
     parent.appendChild(
-      (parent.ownerDocument ?? ownerDocument()).createTextNode(text),
+      (parent.ownerDocument ?? getDocument()).createTextNode(text),
     );
     return;
   }
@@ -174,7 +169,7 @@ function normalizeInto(parent: Node, child: Child): void {
 }
 
 export function normalizeChild(child: Child): DocumentFragment {
-  const fragment = ownerDocument().createDocumentFragment();
+  const fragment = getDocument().createDocumentFragment();
   normalizeInto(fragment, child);
   return fragment;
 }
@@ -186,7 +181,9 @@ function createReactiveRegion(read: () => Child): DocumentFragment {
     );
   }
 
-  const document = ownerDocument();
+  if (isStaticRendering()) return normalizeChild(untrack(read));
+
+  const document = getDocument();
   const fragment = document.createDocumentFragment();
   const start = document.createComment("flub");
   const end = document.createComment("/flub");
@@ -199,7 +196,7 @@ function createReactiveRegion(read: () => Child): DocumentFragment {
     const text = primitiveText(value as PrimitiveChild);
 
     if (text !== null) {
-      if (nodes.length === 1 && nodes[0] instanceof Text) {
+      if (nodes.length === 1 && isTextNode(nodes[0])) {
         nodes[0].data = text;
       } else {
         removeNodes(nodes);
@@ -214,7 +211,7 @@ function createReactiveRegion(read: () => Child): DocumentFragment {
     ) {
       removeNodes(nodes);
       nodes = [];
-    } else if (isNode(value) && nodes.length === 1 && nodes[0] === value) {
+    } else if (isDOMNode(value) && nodes.length === 1 && nodes[0] === value) {
       // The accessor can depend on signals while deliberately returning the
       // same native node. Leave it connected so focus and selection survive.
     } else {
@@ -240,7 +237,8 @@ function bind<T>(value: MaybeReactive<T>, apply: (nextValue: T) => void): void {
         "Reactive DOM properties must be created inside a flub owner.",
       );
     }
-    effect(() => apply((value as Readable<T>)()));
+    if (isStaticRendering()) apply((value as Readable<T>)());
+    else effect(() => apply((value as Readable<T>)()));
   } else {
     apply(value);
   }
@@ -281,7 +279,7 @@ function bindClass(element: Element, value: MaybeReactive<ClassValue>): void {
     else element.removeAttribute("class");
   };
 
-  if (reactiveClass(value)) {
+  if (reactiveClass(value) && !isStaticRendering()) {
     if (!getOwner()) throw new Error("Reactive classes require a flub owner.");
     effect(apply);
   } else apply();
@@ -347,7 +345,7 @@ function bindStyle(element: Element, value: MaybeReactive<StyleValue>): void {
         (propertyValue) => typeof propertyValue === "function",
       ));
 
-  if (reactive) {
+  if (reactive && !isStaticRendering()) {
     if (!getOwner()) throw new Error("Reactive styles require a flub owner.");
     effect(apply);
   } else apply();
@@ -395,6 +393,8 @@ function bindEvent(
     );
   }
 
+  if (isStaticRendering()) return;
+
   element.addEventListener(eventName, handler, options);
   addOwnerCleanup(getOwner(), () =>
     element.removeEventListener(eventName, handler, options),
@@ -434,6 +434,28 @@ function setDOMValue(element: Element, property: string, value: unknown): void {
 
   const explicitProperty = property.startsWith("prop:");
   const name = explicitProperty ? property.slice(5) : property;
+
+  if (isStaticRendering() && name === "htmlFor") {
+    setAttributeValue(element, "for", value);
+    return;
+  }
+
+  if (
+    isStaticRendering() &&
+    name === "value" &&
+    element.localName === "select"
+  ) {
+    const selectedValue = String(value ?? "");
+    for (const option of element.querySelectorAll("option")) {
+      if (option.getAttribute("value") === selectedValue) {
+        option.setAttribute("selected", "");
+      } else {
+        option.removeAttribute("selected");
+      }
+    }
+    return;
+  }
+
   const target = element as unknown as Record<string, unknown>;
   const useProperty =
     explicitProperty ||
@@ -463,6 +485,7 @@ function applyProps<E extends Element>(
   }
 
   let ref: ((target: E) => void | Cleanup) | undefined;
+  let selectValue: MaybeReactive<unknown> | undefined;
 
   for (const [property, value] of Object.entries(props)) {
     if (property === "children") {
@@ -497,6 +520,12 @@ function applyProps<E extends Element>(
       continue;
     }
 
+    // A select's options must exist before its value can select one.
+    if (property === "value" && element.localName === "select") {
+      selectValue = value as MaybeReactive<unknown>;
+      continue;
+    }
+
     if (
       property === "innerHTML" ||
       property === "outerHTML" ||
@@ -518,7 +547,11 @@ function applyProps<E extends Element>(
     );
   }
 
-  if (ref) {
+  if (selectValue !== undefined) {
+    bind(selectValue, (nextValue) => setDOMValue(element, "value", nextValue));
+  }
+
+  if (ref && !isStaticRendering()) {
     const cleanup = ref(element);
     if (typeof cleanup === "function") addOwnerCleanup(getOwner(), cleanup);
   }
@@ -538,7 +571,7 @@ export function element(
   props: ElementProps = {},
   namespace?: "html" | "svg",
 ): Element {
-  const document = ownerDocument();
+  const document = getDocument();
   const element =
     namespace === "svg"
       ? document.createElementNS(SVG_NAMESPACE, tagName)
@@ -636,6 +669,30 @@ export function mount<P>(
     } finally {
       removeMountedRange();
     }
+  };
+}
+
+/** Creates an owned lifecycle around existing DOM without replacing it. */
+export function enhance<T extends ParentNode>(
+  root: T,
+  setup: (root: T) => void | Cleanup,
+): Cleanup {
+  const owner = createOwner(null);
+  let disposed = false;
+
+  try {
+    const cleanup = runWithOwner(owner, () => setup(root));
+    if (typeof cleanup === "function") addOwnerCleanup(owner, cleanup);
+    flushMounts(owner);
+  } catch (error) {
+    disposeOwner(owner);
+    throw error;
+  }
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    disposeOwner(owner);
   };
 }
 

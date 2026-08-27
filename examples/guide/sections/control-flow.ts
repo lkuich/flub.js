@@ -1,12 +1,4 @@
-import {
-  Btn,
-  Div,
-  For,
-  Span,
-  Text,
-  element,
-  signal,
-} from "../../../src/index.js";
+import { Btn, Div, For, Span, Text, element, signal } from "flub.js";
 import { snippets } from "../snippets.js";
 import { CodeBlock, Section } from "../ui.js";
 
@@ -34,7 +26,7 @@ export function ControlFlowSection() {
   });
 }
 
-function KeyedListDemo() {
+export function KeyedListDemo() {
   let nextId = 5;
   const items = signal<KeyedItem[]>([
     { id: 1, label: "Signals" },

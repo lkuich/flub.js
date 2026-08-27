@@ -1,13 +1,4 @@
-import {
-  Btn,
-  Div,
-  Portal,
-  Show,
-  Span,
-  Text,
-  element,
-  signal,
-} from "../../../src/index.js";
+import { Btn, Div, Portal, Show, Span, Text, element, signal } from "flub.js";
 import { snippets } from "../snippets.js";
 import { useTheme } from "../theme.js";
 import { CodeBlock, Section, onOverlayMount, type CloseProps } from "../ui.js";
@@ -29,11 +20,16 @@ export function ContextSection() {
           Div({
             children: [
               Text({ class: "live-label", children: "Current context value" }),
-              Text({ as: "h3", children: () => `Theme: ${theme()}` }),
+              Text({
+                as: "h3",
+                "data-guide-theme-heading": true,
+                children: () => `Theme: ${theme()}`,
+              }),
             ],
           }),
           Btn({
             class: "button button--ink",
+            "data-guide-portal-open": true,
             onClick: () => portalOpen.set(true),
             children: "Open a portal ↗",
           }),

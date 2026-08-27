@@ -15,6 +15,7 @@ import {
   runWithOwner,
   type Owner,
 } from "./owner.js";
+import { getDocument, isStaticRendering } from "./platform.js";
 import {
   effect,
   signal,
@@ -70,7 +71,7 @@ export function ErrorBoundary({
 }: ErrorBoundaryProps): DocumentFragment {
   const parentOwner = requireOwner("ErrorBoundary()");
   const owner = createOwner(parentOwner);
-  const document = window.document;
+  const document = getDocument();
   const fragment = document.createDocumentFragment();
   const start = document.createComment("flub-error-boundary");
   const end = document.createComment("/flub-error-boundary");
@@ -188,10 +189,25 @@ export function ErrorBoundary({
   return fragment;
 }
 
-export function Portal({ target, children }: PortalProps): Comment {
+export function Portal({
+  target,
+  children,
+}: PortalProps): Comment | DocumentFragment {
   const parentOwner = requireOwner("Portal()");
   const owner = createOwner(parentOwner);
   const document = target.ownerDocument;
+
+  if (isStaticRendering()) {
+    try {
+      return runWithOwner(owner, () =>
+        untrack(() => normalizeChild(children())),
+      );
+    } catch (error) {
+      disposeOwner(owner);
+      throw error;
+    }
+  }
+
   const placeholder = document.createComment("flub-portal");
   const start = document.createComment("flub-portal-root");
   const end = document.createComment("/flub-portal-root");
@@ -258,7 +274,20 @@ export function Show(
 ): DocumentFragment {
   const parentOwner = requireOwner("Show()");
   const owner = createOwner(parentOwner);
-  const document = window.document;
+  const document = getDocument();
+
+  if (isStaticRendering()) {
+    const branchOwner = createOwner(owner);
+    try {
+      return runWithOwner(branchOwner, () =>
+        untrack(() => normalizeChild(when() ? truthy() : fallback())),
+      );
+    } catch (error) {
+      disposeOwner(branchOwner);
+      throw error;
+    }
+  }
+
   const fragment = document.createDocumentFragment();
   const start = document.createComment("flub-show");
   const end = document.createComment("/flub-show");
@@ -311,7 +340,49 @@ export function For<T, K = T>(
 ): DocumentFragment {
   const parentOwner = requireOwner("For()");
   const owner = createOwner(parentOwner);
-  const document = window.document;
+  const document = getDocument();
+
+  if (isStaticRendering()) {
+    const fragment = document.createDocumentFragment();
+    const values = [...items()];
+    const keyFor = options.key ?? ((item: T) => item as unknown as K);
+    const seen = new Set<K>();
+
+    if (values.length === 0) {
+      if (options.fallback) {
+        fragment.appendChild(
+          runWithOwner(createOwner(owner), () =>
+            normalizeChild(options.fallback?.() ?? null),
+          ),
+        );
+      }
+      return fragment;
+    }
+
+    for (let index = 0; index < values.length; index += 1) {
+      const value = values[index];
+      if (value === undefined && !(index in values)) continue;
+      const key = keyFor(value as T, index);
+      if (seen.has(key))
+        throw new Error(`For() received the duplicate key ${String(key)}.`);
+      seen.add(key);
+
+      const itemOwner = createOwner(owner);
+      try {
+        fragment.appendChild(
+          runWithOwner(itemOwner, () =>
+            normalizeChild(render(signal(value as T), signal(index))),
+          ),
+        );
+      } catch (error) {
+        disposeOwner(itemOwner);
+        throw error;
+      }
+    }
+
+    return fragment;
+  }
+
   const fragment = document.createDocumentFragment();
   const start = document.createComment("flub-for");
   const end = document.createComment("/flub-for");

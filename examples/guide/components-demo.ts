@@ -14,8 +14,8 @@ import {
   Text,
   TextInput,
   signal,
-} from "../../src/index.js";
-import type { Signal } from "../../src/index.js";
+} from "flub.js";
+import type { Signal } from "flub.js";
 
 export function ComponentWorkbench() {
   const saved = signal("Nothing submitted yet.");
@@ -72,6 +72,7 @@ export function ComponentWorkbench() {
           }),
           Btn({
             class: "button button--acid",
+            "data-guide-dialog-close": true,
             onClick: () => dialogOpen.set(false),
             children: "Close dialog",
           }),
@@ -93,6 +94,7 @@ function FormSpecimen(saved: Signal<string>) {
         ],
       }),
       ManagedForm({
+        "data-guide-workbench-form": true,
         fields: [
           TextInput({
             name: "name",
@@ -127,7 +129,11 @@ function FormSpecimen(saved: Signal<string>) {
           saved.set(`${name} saved as ${role}.`);
         },
       }),
-      Status({ class: "workbench-status", children: saved }),
+      Status({
+        class: "workbench-status",
+        "data-guide-workbench-status": true,
+        children: saved,
+      }),
     ],
   });
 }
@@ -169,6 +175,7 @@ function PatternSpecimen(openDialog: () => void) {
         children: [
           Btn({
             class: "button button--acid",
+            "data-guide-dialog-open": true,
             onClick: openDialog,
             children: "Open dialog",
           }),

@@ -1,7 +1,8 @@
 # flub v2 design
 
-flub v2 is a client-side DOM microframework. It constructs real DOM once and
-uses fine-grained signals to update only the values that changed.
+flub v2 is a DOM microframework. In the browser it constructs real DOM once and
+uses fine-grained signals to update only the values that changed. An optional
+companion package can evaluate the same component model into static HTML.
 
 ## Principles
 
@@ -17,7 +18,9 @@ uses fine-grained signals to update only the values that changed.
 - DOM identity is stable unless `Show` changes branch or `For` removes an item.
 - HTML properties, attributes, events, styles, and namespaces use native DOM
   semantics.
-- The runtime has no production dependencies and ships as standard ESM.
+- The browser runtime has no production dependencies and ships as standard ESM.
+- Static rendering is explicit build tooling. It does not change `mount()` or
+  add a browser dependency.
 
 ## Initial scope
 
@@ -26,12 +29,22 @@ tools, and small-to-medium browser applications.
 
 The following are explicit non-goals for v2:
 
-- Server rendering or hydration
+- General-purpose request-time server rendering or full-tree hydration
 - A router or data-fetching framework
 - Suspense or concurrent rendering
 - A JSX compiler
 - A comprehensive styled component library
 - Internet Explorer or legacy non-module browsers
+
+## Static rendering boundary
+
+`@flub/static` renders an initial component tree during a build. Reactive reads,
+`Show`, and `For` are evaluated once. Effects, refs, and event listeners are not
+run because build output has no browser lifecycle.
+
+Static markup is deliberately not hydrated. `enhance()` attaches owned behavior
+to existing DOM without replacing it, while `mount()` remains available for
+interactive islands. This keeps browser behavior and bundle cost explicit.
 
 ## Function conventions
 

@@ -8,6 +8,7 @@ import {
   type Cleanup,
   type Owner,
 } from "./owner.js";
+import { isStaticRendering } from "./platform.js";
 
 interface Dependency {
   readonly observers: Set<Computation>;
@@ -145,6 +146,8 @@ export function signal<T>(initialValue: T): Signal<T> {
 }
 
 export function effect(callback: () => void): Cleanup {
+  if (isStaticRendering()) return () => undefined;
+
   const owner = createOwner(getOwner());
   const computation: EffectComputation = {
     owner,

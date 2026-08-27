@@ -1,5 +1,5 @@
-import { Span } from "../../src/index.js";
-import type { Child } from "../../src/index.js";
+import { Span } from "flub.js";
+import type { Child } from "flub.js";
 
 const keywords = new Set([
   "async",

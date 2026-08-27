@@ -1,11 +1,5 @@
-import {
-  createContext,
-  effect,
-  provide,
-  signal,
-  useContext,
-} from "../../src/index.js";
-import type { Child, Signal } from "../../src/index.js";
+import { createContext, effect, provide, signal, useContext } from "flub.js";
+import type { Child, Signal } from "flub.js";
 
 type Theme = "night" | "paper";
 

@@ -1,4 +1,5 @@
 import { element, type ElementProps } from "./dom.js";
+import { getDocument } from "./platform.js";
 
 export type ElementFactory<K extends keyof HTMLElementTagNameMap> = (
   props?: ElementProps<HTMLElementTagNameMap[K]>,
@@ -133,7 +134,7 @@ export function H({ h = 1, ...props }: HProps): HTMLHeadingElement {
   return element(`h${h}`, props);
 }
 
-export const Nbsp = (): Text => document.createTextNode("\u00a0");
+export const Nbsp = (): Text => getDocument().createTextNode("\u00a0");
 
 /** Creates a namespace-correct SVG element without requiring named wrappers. */
 export function Svg<K extends keyof SVGElementTagNameMap>(

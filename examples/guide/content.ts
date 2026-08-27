@@ -56,12 +56,29 @@ export const apiGroups: readonly ApiGroup[] = [
         "Replace a target with one owned root range.",
       ],
       ["element(tag, props)", "Create a native HTML or SVG element."],
+      [
+        "enhance(root, setup)",
+        "Attach owned behavior without replacing existing DOM.",
+      ],
       ["component(fn, props)", "Create an explicit nested lifecycle scope."],
       ["Show(when, yes, no)", "Own exactly one conditional branch."],
       ["For(items, render, options)", "Reconcile keyed DOM ranges."],
       [
         "Portal({ target, children })",
         "Render elsewhere without changing ownership.",
+      ],
+    ],
+  ],
+  [
+    "Static build",
+    [
+      [
+        "renderToString(component, props?)",
+        "Render deterministic initial HTML with @flub/static.",
+      ],
+      [
+        "flubStatic({ pages })",
+        "Render selected Vite HTML entry points at build time.",
       ],
     ],
   ],

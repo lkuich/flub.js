@@ -1,5 +1,5 @@
-import { Btn, Div, For, Span, Text, element } from "../../src/index.js";
-import type { Child, Signal } from "../../src/index.js";
+import { Btn, Div, For, Span, Text, element } from "flub.js";
+import type { Child, Signal } from "flub.js";
 import { repository, sections } from "./content.js";
 import { useTheme } from "./theme.js";
 import { LogoMark, onOverlayMount } from "./ui.js";
@@ -15,6 +15,10 @@ export interface SearchTriggerProps {
 
 interface HeaderProps extends SearchTriggerProps {
   readonly openMenu: () => void;
+}
+
+interface MobileRailProps extends RailProps {
+  readonly hidden?: boolean;
 }
 
 export function Header({ openSearch, openMenu }: HeaderProps) {
@@ -37,6 +41,7 @@ export function Header({ openSearch, openMenu }: HeaderProps) {
         children: [
           Btn({
             class: "search-trigger",
+            "data-guide-search": true,
             onClick: openSearch,
             "aria-label": "Search documentation",
             children: [
@@ -46,6 +51,7 @@ export function Header({ openSearch, openMenu }: HeaderProps) {
           }),
           Btn({
             class: "icon-button",
+            "data-guide-theme": true,
             onClick: toggle,
             title: "Toggle color theme",
             "aria-label": () =>
@@ -54,6 +60,7 @@ export function Header({ openSearch, openMenu }: HeaderProps) {
           }),
           Btn({
             class: "icon-button menu-button",
+            "data-guide-menu": true,
             onClick: openMenu,
             "aria-label": "Open navigation",
             children: "☰",
@@ -71,12 +78,18 @@ export function Rail({ currentSection, close }: RailProps) {
   });
 }
 
-export function MobileRail({ currentSection, close }: RailProps) {
+export function MobileRail({
+  currentSection,
+  close,
+  hidden = false,
+}: MobileRailProps) {
   let closeButton: HTMLButtonElement | undefined;
   onOverlayMount({ close, initialFocus: () => closeButton });
 
   return Div({
     class: "mobile-scrim",
+    "data-guide-mobile-nav": true,
+    hidden,
     onClick: (event) => event.target === event.currentTarget && close(),
     children: element("aside", {
       class: "mobile-rail",
@@ -90,6 +103,7 @@ export function MobileRail({ currentSection, close }: RailProps) {
                 closeButton = button;
               },
               class: "icon-button",
+              "data-guide-mobile-close": true,
               onClick: close,
               children: "×",
             }),
@@ -114,6 +128,7 @@ function RailContents({ currentSection, close }: RailProps): Child {
             class: () =>
               `rail-link${currentSection() === item.id ? " is-active" : ""}`,
             href: `#${item.id}`,
+            "data-guide-rail-link": item.id,
             onClick: close,
             children: [
               Span({ class: "rail-link__number", children: item.number }),
@@ -178,7 +193,7 @@ export function Hero({ openSearch }: SearchTriggerProps) {
           Text({
             class: "hero__lede",
             children:
-              "Components create native nodes once. Signals update only their dependents. No virtual DOM, compiler, or runtime dependencies.",
+              "Components create native nodes once. Signals update only their dependents. No virtual DOM, compiler, or browser-runtime dependencies.",
           }),
           Div({
             class: "hero__actions",
@@ -190,6 +205,7 @@ export function Hero({ openSearch }: SearchTriggerProps) {
               }),
               Btn({
                 class: "button button--quiet",
+                "data-guide-search": true,
                 onClick: openSearch,
                 children: "Browse API",
               }),

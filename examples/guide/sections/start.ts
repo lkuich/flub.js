@@ -1,4 +1,4 @@
-import { Btn, Div, Text, element, signal } from "../../../src/index.js";
+import { Btn, Div, Text, element, signal } from "flub.js";
 import { snippets } from "../snippets.js";
 import { Callout, CodeBlock, Section, createCopyState } from "../ui.js";
 
@@ -34,7 +34,7 @@ export function StartSection() {
   });
 }
 
-function InstallStrip() {
+export function InstallStrip() {
   const command = "npm install flub.js@next";
   const { copied, copy } = createCopyState(command);
   return Div({
@@ -42,6 +42,7 @@ function InstallStrip() {
     children: [
       element("code", { children: command }),
       Btn({
+        "data-guide-copy": true,
         onClick: copy,
         children: () => (copied() ? "Copied" : "Copy"),
       }),
@@ -49,7 +50,7 @@ function InstallStrip() {
   });
 }
 
-function CounterDemo() {
+export function CounterDemo() {
   const count = signal(0);
   return Div({
     class: "counter-demo live-card",

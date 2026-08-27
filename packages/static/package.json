@@ -1,0 +1,59 @@
+{
+  "name": "@flub/static",
+  "version": "2.0.0-alpha.1",
+  "description": "Opt-in static rendering and Vite integration for flub.js",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lkuich/flub.js.git",
+    "directory": "packages/static"
+  },
+  "homepage": "https://github.com/lkuich/flub.js#optional-static-rendering",
+  "bugs": "https://github.com/lkuich/flub.js/issues",
+  "author": "Loren Kuich <loren.jk3@gmail.com>",
+  "license": "MIT",
+  "sideEffects": false,
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js",
+      "default": "./dist/vite.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "linkedom": "^0.18.13"
+  },
+  "peerDependencies": {
+    "flub.js": ">=2.0.0-alpha.1 <3",
+    "vite": ">=8.0.0 <9"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "flub.js": "file:../..",
+    "typescript": "^6.0.3",
+    "vite": "^8.2.2"
+  }
+}

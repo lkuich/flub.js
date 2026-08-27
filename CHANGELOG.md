@@ -1,5 +1,12 @@
 # Changelog
 
+- Added opt-in static HTML rendering through `@flub/static`, including a Vite
+  page plugin and deterministic initial rendering for reactive bindings,
+  `Show`, `For`, boundaries, and portals.
+- Added `enhance()` for owned progressive enhancement of existing DOM without
+  replacing static markup.
+- Converted the field guide to build-time HTML with progressively enhanced and
+  lazy-loaded interactive examples.
 - Added typed factories for every modern HTML element, a dedicated `elements`
   entry point, and an expanded unstyled component layer for layout, typography,
   forms, collections, disclosure, dialogs, and live regions.

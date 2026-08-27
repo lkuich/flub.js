@@ -1,5 +1,5 @@
-import { Div, Span, element } from "../../../src/index.js";
-import type { Child } from "../../../src/index.js";
+import { Div, Span, element } from "flub.js";
+import type { Child } from "flub.js";
 import { snippets } from "../snippets.js";
 import { Callout, CodeBlock, Section } from "../ui.js";
 

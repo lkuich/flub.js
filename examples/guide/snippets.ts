@@ -31,6 +31,19 @@ batch(() => {
   style: { opacity: () => saving() ? 0.5 : 1 },
   onInput: event => name.set(event.currentTarget.value),
 });`,
+  staticRendering: `// vite.config.ts
+import { flubStatic } from "@flub/static/vite";
+
+export default {
+  plugins: [flubStatic({
+    pages: { "index.html": "src/page.ts" },
+  })],
+};
+
+// src/page.ts
+export default function Page() {
+  return Main({ children: "Rendered at build time" });
+}`,
   elements: `import { Article, H2, P } from "flub.js/elements";
 
 const Feature = Article({

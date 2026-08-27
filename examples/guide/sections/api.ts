@@ -1,11 +1,4 @@
-import {
-  Code,
-  DescriptionList,
-  Div,
-  Heading,
-  Link,
-  Text,
-} from "../../../src/index.js";
+import { Code, DescriptionList, Div, Heading, Link, Text } from "flub.js";
 import { apiGroups, repository, type ApiRow } from "../content.js";
 import { Section } from "../ui.js";
 

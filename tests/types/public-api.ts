@@ -16,6 +16,7 @@ import {
   TextInput,
   TextareaInput,
   computed,
+  enhance,
   mount,
   Portal,
   createContext,
@@ -81,6 +82,8 @@ const tree: Child = Div({
 
 const dispose: () => void = mount(document.body, () => tree);
 void dispose;
+const disposeEnhancement: () => void = enhance(document, () => undefined);
+disposeEnhancement();
 
 const canvas: HTMLCanvasElement = Canvas({ width: 640, height: 360 });
 const main: HTMLElement = Main({ children: canvas });

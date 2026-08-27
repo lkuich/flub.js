@@ -9,7 +9,7 @@ import {
   Text,
   computed,
   signal,
-} from "../../src/index.js";
+} from "flub.js";
 import {
   componentFamilies,
   elementGroups,
@@ -48,6 +48,7 @@ export function ElementReference() {
           }),
           Text({
             class: "reference-count",
+            "data-guide-element-count": true,
             children: () => `${resultCount()} / 112`,
           }),
         ],
@@ -56,6 +57,7 @@ export function ElementReference() {
         fieldProps: { class: "element-filter" },
         label: "Filter factories",
         placeholder: "Try table, input, article…",
+        "data-guide-element-filter": true,
         onInput: (event) => query.set(event.currentTarget.value),
       }),
       Div({

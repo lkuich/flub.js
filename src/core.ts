@@ -1,4 +1,12 @@
-export { App, Frag, component, element, mount, normalizeChild } from "./dom.js";
+export {
+  App,
+  Frag,
+  component,
+  element,
+  enhance,
+  mount,
+  normalizeChild,
+} from "./dom.js";
 export type {
   Child,
   ClassValue,

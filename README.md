@@ -1,8 +1,8 @@
 # flub.js
 
-flub is a tiny client-side DOM microframework. Components construct real DOM
-once; signals update only the text, properties, styles, and keyed regions that
-depend on them. There is no virtual DOM, compiler, or production dependency.
+flub is a tiny DOM microframework. Components construct real DOM once; signals
+update only the text, properties, styles, and keyed regions that depend on them.
+There is no virtual DOM, compiler, or browser-runtime dependency.
 
 > v2 is currently an alpha. The v1 `setState` rerendering API has been removed
 > because replacing component roots cannot preserve DOM or component identity.
@@ -248,8 +248,41 @@ import { Article, Button } from "flub.js/elements";
 
 The package is ESM-only and includes TypeScript declarations and source maps.
 Its intended scope is client-rendered widgets, islands, internal tools, and
-small-to-medium browser applications. SSR, hydration, routing, and a JSX
+small-to-medium browser applications. Routing, full hydration, and a JSX
 compiler are not v2 goals.
+
+## Optional static rendering
+
+Static HTML is an opt-in build feature. Existing applications keep using
+`mount()` with no configuration or additional dependency. To render selected
+pages during a Vite build, install the companion package:
+
+```bash
+npm install -D @flub/static
+```
+
+```ts
+// vite.config.ts
+import { flubStatic } from "@flub/static/vite";
+
+export default {
+  plugins: [
+    flubStatic({
+      pages: { "index.html": "src/page.ts" },
+    }),
+  ],
+};
+```
+
+Place `<!--flub-static-->` in the HTML body and default-export a component from
+`src/page.ts`. The build writes its initial DOM into the page. Reactive values,
+`Show`, and `For` render their initial state; effects, refs, and event listeners
+remain browser-only.
+
+Static output does not require hydration. Use `enhance(root, setup)` to attach
+owned listeners to existing markup, or `mount()` small interactive widgets as
+independent islands. Disposing an enhancement runs its registered lifecycle
+cleanup without replacing the static DOM.
 
 ## Development
 
@@ -263,9 +296,9 @@ npm run check
 ```
 
 The complete flub-powered field guide is available at `/examples/guide/`. It is
-written in TypeScript, dogfoods the local framework source through Vite, and
-includes a filterable element catalog plus live component examples and
-component-specific prop references.
+written in TypeScript, statically rendered with `@flub/static`, and progressively
+enhanced with flub. It includes a filterable element catalog, live component
+examples, and component-specific prop references.
 `npm run check` runs strict typechecking across the library, tests, and
 TypeScript examples, plus linting, formatting verification, unit, browser, and
 guide smoke tests, package-contract validation, and the bundle-size budget.
