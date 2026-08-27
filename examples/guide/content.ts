@@ -8,6 +8,8 @@ export interface GuideSection {
 export type ApiRow = readonly [term: string, description: string];
 type ApiGroup = readonly [title: string, rows: readonly ApiRow[]];
 
+export const repository = "https://github.com/lkuich/flub.js";
+
 export const sections: readonly GuideSection[] = [
   { id: "start", number: "01", label: "Start here", hint: "Install" },
   { id: "reactivity", number: "02", label: "Reactivity", hint: "State" },

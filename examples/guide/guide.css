@@ -10,6 +10,10 @@
   --line: rgba(23, 25, 20, 0.22);
   --surface: rgba(255, 255, 248, 0.62);
   --shadow: 0 18px 60px rgba(33, 30, 18, 0.14);
+  --ink-section: #171914;
+  --ink-section-text: #f1efdf;
+  --ink-section-muted: #b6b6a7;
+  --ink-section-line: rgba(241, 239, 223, 0.28);
   --rail: 268px;
   color-scheme: light;
   font-family: "Newsreader", "Iowan Old Style", Baskerville, Georgia, serif;
@@ -25,6 +29,10 @@
   --line: rgba(241, 239, 223, 0.2);
   --surface: rgba(39, 42, 33, 0.74);
   --shadow: 0 24px 80px rgba(0, 0, 0, 0.4);
+  --ink-section: #0e100d;
+  --ink-section-text: #f1efdf;
+  --ink-section-muted: #aeb0a2;
+  --ink-section-line: rgba(241, 239, 223, 0.24);
   color-scheme: dark;
 }
 
@@ -534,8 +542,8 @@ kbd {
 .doc-section--ink {
   width: 100%;
   max-width: none;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--ink-section);
+  color: var(--ink-section-text);
 }
 
 .doc-section--ink > * {
@@ -547,7 +555,7 @@ kbd {
 .doc-section--ink .section-intro,
 .doc-section--ink .concept-card p,
 .doc-section--ink .owner-node span {
-  color: color-mix(in srgb, var(--paper) 68%, transparent);
+  color: var(--ink-section-muted);
 }
 
 .doc-section--grid {
@@ -771,7 +779,7 @@ kbd {
   --syntax-number: #ff9a72;
   --syntax-operator: #ffda56;
   --syntax-string: #a7dc9e;
-  border-color: color-mix(in srgb, var(--paper) 35%, transparent);
+  border-color: rgba(241, 239, 223, 0.35);
   background: #10120e;
   color: #f1efdf;
   box-shadow: 10px 10px 0 rgba(0, 0, 0, 0.25);
@@ -867,15 +875,15 @@ kbd {
 .concept-grid {
   display: grid;
   grid-template-columns: 1fr;
-  border-top: 1px solid color-mix(in srgb, var(--paper) 28%, transparent);
-  border-left: 1px solid color-mix(in srgb, var(--paper) 28%, transparent);
+  border-top: 1px solid var(--ink-section-line);
+  border-left: 1px solid var(--ink-section-line);
 }
 
 .concept-card {
   min-height: 112px;
   padding: 1.2rem 1.3rem;
-  border-right: 1px solid color-mix(in srgb, var(--paper) 28%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--paper) 28%, transparent);
+  border-right: 1px solid var(--ink-section-line);
+  border-bottom: 1px solid var(--ink-section-line);
 }
 
 .concept-card code {
@@ -1228,7 +1236,7 @@ kbd {
 
 .owner-tree {
   padding: 1rem;
-  border: 1px solid color-mix(in srgb, var(--paper) 40%, transparent);
+  border: 1px solid var(--ink-section-line);
 }
 
 .owner-node > div:first-child {
@@ -1237,7 +1245,7 @@ kbd {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--paper) 26%, transparent);
+  border: 1px solid var(--ink-section-line);
 }
 
 .owner-node code {
@@ -1256,7 +1264,7 @@ kbd {
   gap: 0.5rem;
   margin-left: 1.4rem;
   padding: 0.5rem 0 0.5rem 1rem;
-  border-left: 1px solid color-mix(in srgb, var(--paper) 30%, transparent);
+  border-left: 1px solid var(--ink-section-line);
 }
 
 .api-groups {

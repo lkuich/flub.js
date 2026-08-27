@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
 
 import { chromium, firefox, webkit } from "playwright";
 import { createServer } from "vite";
@@ -7,6 +8,17 @@ const browsers = { chromium, firefox, webkit };
 const browserName = globalThis.process.env.BROWSER ?? "chromium";
 const browserType = browsers[browserName];
 assert.ok(browserType, `Unsupported browser: ${browserName}`);
+
+const guideRoot = new globalThis.URL("../examples/guide/", import.meta.url);
+const guideFiles = await readdir(guideRoot, { recursive: true });
+for (const file of guideFiles.filter((name) => name.endsWith(".ts"))) {
+  const source = await readFile(new globalThis.URL(file, guideRoot), "utf8");
+  const lines = source.split(/\r?\n/).length;
+  assert.ok(
+    lines <= 300,
+    `${file} has ${lines} lines; guide modules allow 300.`,
+  );
+}
 
 const server = await createServer({
   logLevel: "silent",
@@ -69,6 +81,23 @@ try {
     true,
   );
   await page.getByRole("button", { name: "Close portal" }).click();
+
+  await page.getByRole("button", { name: "Switch to night theme" }).click();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "night");
+  const inkSectionChannels = await page
+    .locator("#reactivity")
+    .evaluate((node) =>
+      globalThis
+        .getComputedStyle(node)
+        .backgroundColor.match(/\d+/g)
+        ?.slice(0, 3)
+        .map(Number),
+    );
+  assert.ok(
+    inkSectionChannels &&
+      inkSectionChannels.reduce((sum, channel) => sum + channel, 0) < 100,
+    "ink sections should remain dark in night mode",
+  );
 
   assert.deepEqual(pageErrors, []);
   assert.equal(
