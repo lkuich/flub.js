@@ -21,7 +21,7 @@ interface ResourceResult {
 export function AsyncSection() {
   return Section({
     id: "async",
-    number: "05",
+    number: "06",
     eyebrow: "Async + containment",
     title: "Async state and error containment.",
     intro:

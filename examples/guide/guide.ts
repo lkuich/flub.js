@@ -2,6 +2,7 @@ import {
   Btn,
   Div,
   ErrorBoundary,
+  Main,
   Portal,
   Show,
   Text,
@@ -15,6 +16,7 @@ import { ApiSection } from "./sections/api.js";
 import { AsyncSection } from "./sections/async.js";
 import { ContextSection } from "./sections/context.js";
 import { ControlFlowSection } from "./sections/control-flow.js";
+import { ComponentsSection } from "./sections/components.js";
 import { DomSection } from "./sections/dom.js";
 import { LifecycleSection } from "./sections/lifecycle.js";
 import { ReactivitySection } from "./sections/reactivity.js";
@@ -88,13 +90,14 @@ function AppShell() {
           }),
       }),
     ),
-    element("main", {
+    Main({
       class: "guide",
       children: [
         Hero({ openSearch: () => searchOpen.set(true) }),
         StartSection(),
         ReactivitySection(),
         DomSection(),
+        ComponentsSection(),
         ControlFlowSection(),
         AsyncSection(),
         ContextSection(),

@@ -206,6 +206,35 @@ Dynamic `Show` branches and `For` items already receive their own scopes.
 - String event handlers and raw `innerHTML` are rejected.
 - `Svg(tag, props)` creates namespace-correct SVG elements.
 
+Every modern HTML tag has a typed PascalCase factory, from `A` and `Article`
+through `Table`, `Textarea`, and `Video`. `LinkElement`, `MapElement`, and
+`ObjectElement` use explicit names to avoid ambiguous imports. Build a factory
+for a tag once when authoring your own primitive:
+
+```js
+import { createElementFactory } from "flub.js/elements";
+
+const Card = createElementFactory("article");
+Card({ class: "card", children: "Native, typed, and reusable." });
+```
+
+## Components
+
+The component entry point is an unstyled accessibility and composition layer:
+
+- Layout: `Box`, `Flex`, `Row`, `Column`, `Grid`, `Cluster`, `Container`,
+  `Center`, `Spacer`, and `AspectRatio`.
+- Typography: `Text`, `Heading`, `CodeBlock`, `Separator`, and
+  `VisuallyHidden`.
+- Forms: `Btn`, `IconButton`, `Field`, common typed inputs, `TextareaInput`,
+  `SelectInput`, `Checkbox`, `Radio`, `Switch`, and `ManagedForm`.
+- Collections: `List`, `OrderedList`, `DescriptionList`, and `Breadcrumbs`.
+- Disclosure: `Disclosure`, `ModalDialog`, `Alert`, and `Status`.
+
+Components add native semantics, ownership, and useful accessibility wiring.
+They intentionally ship without theme CSS, so application styles remain in
+control.
+
 Use `attr:name` or `prop:name` to explicitly select attribute or property behavior
 for unusual custom elements.
 
@@ -214,6 +243,7 @@ for unusual custom elements.
 ```js
 import { signal, mount } from "flub.js/core";
 import { Row, Text } from "flub.js/components";
+import { Article, Button } from "flub.js/elements";
 ```
 
 The package is ESM-only and includes TypeScript declarations and source maps.
@@ -233,7 +263,9 @@ npm run check
 ```
 
 The complete flub-powered field guide is available at `/examples/guide/`. It is
-written in TypeScript and dogfoods the local framework source through Vite.
+written in TypeScript, dogfoods the local framework source through Vite, and
+includes a filterable element catalog plus live component examples and
+component-specific prop references.
 `npm run check` runs strict typechecking across the library, tests, and
 TypeScript examples, plus linting, formatting verification, unit, browser, and
 guide smoke tests, package-contract validation, and the bundle-size budget.

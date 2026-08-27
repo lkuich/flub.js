@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run examples:build",
+  "outputDirectory": "dev",
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/examples/guide/index.html"
+    }
+  ]
+}

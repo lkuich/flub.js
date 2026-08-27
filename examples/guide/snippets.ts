@@ -31,6 +31,43 @@ batch(() => {
   style: { opacity: () => saving() ? 0.5 : 1 },
   onInput: event => name.set(event.currentTarget.value),
 });`,
+  elements: `import { Article, H2, P } from "flub.js/elements";
+
+const Feature = Article({
+  class: "feature",
+  children: [
+    H2({ children: "Native by default" }),
+    P({ children: "Every helper returns its exact DOM type." }),
+  ],
+});`,
+  componentLayout: `import { Cluster, Grid, Heading } from "flub.js/components";
+
+Grid({
+  columns: "repeat(auto-fit, minmax(14rem, 1fr))",
+  gap: 16,
+  children: cards.map(card =>
+    Cluster({ gap: 8, children: [Heading(card), card.body] }),
+  ),
+});`,
+  componentForm: `ManagedForm({
+  fields: [
+    TextInput({ name: "name", label: "Name", hint: "Publicly visible" }),
+    SelectInput({ name: "role", label: "Role", items: roles }),
+    Switch({ name: "updates", label: "Product updates" }),
+  ],
+  onSubmit: (_event, values) => save(values),
+});`,
+  componentDialog: `const open = signal(false);
+
+ModalDialog({
+  open,
+  onDismiss: () => open.set(false),
+  "aria-labelledby": "dialog-title",
+  children: [
+    Heading({ id: "dialog-title", children: "Native dialog" }),
+    Btn({ onClick: () => open.set(false), children: "Close" }),
+  ],
+});`,
   controlFlow: `For(
   todos,
   (todo, index) =>

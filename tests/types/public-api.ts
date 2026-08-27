@@ -1,11 +1,20 @@
 import {
   Button,
+  Canvas,
+  Checkbox,
+  CodeBlock,
+  DescriptionList,
   Div,
   ErrorBoundary,
   For,
+  Grid,
+  Heading,
   Input,
+  Main,
   Show,
   Text,
+  TextInput,
+  TextareaInput,
   computed,
   mount,
   Portal,
@@ -72,3 +81,25 @@ const tree: Child = Div({
 
 const dispose: () => void = mount(document.body, () => tree);
 void dispose;
+
+const canvas: HTMLCanvasElement = Canvas({ width: 640, height: 360 });
+const main: HTMLElement = Main({ children: canvas });
+const grid: HTMLDivElement = Grid({ columns: "1fr 1fr", children: main });
+const heading: HTMLHeadingElement = Heading({ level: 3, children: "Typed" });
+const fields: Child = [
+  TextareaInput({ label: "Notes", rows: 4 }),
+  Checkbox({ label: "Remember me", checked: true }),
+];
+TextInput({
+  onInput: (event) => {
+    const value: string = event.currentTarget.value;
+    void value;
+  },
+});
+const definitions: HTMLDListElement = DescriptionList({
+  items: () => [["DOM", "native"]] as const,
+  term: (item) => () => item()[0],
+  details: (item) => () => item()[1],
+});
+const code: HTMLPreElement = CodeBlock({ code: "signal(0)", language: "ts" });
+void [grid, heading, fields, definitions, code];

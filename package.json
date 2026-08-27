@@ -30,6 +30,11 @@
       "import": "./dist/components.js",
       "default": "./dist/components.js"
     },
+    "./elements": {
+      "types": "./dist/elements.d.ts",
+      "import": "./dist/elements.js",
+      "default": "./dist/elements.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -46,7 +51,7 @@
     "test:guide": "node tests/guide-smoke.mjs",
     "test:conformance": "node tests/conformance.mjs",
     "size": "size-limit",
-    "package:smoke": "node --input-type=module --eval \"const [root, core, components] = await Promise.all([import('flub.js'), import('flub.js/core'), import('flub.js/components')]); if (typeof root.signal !== 'function' || typeof core.mount !== 'function' || typeof core.resource !== 'function' || typeof core.ErrorBoundary !== 'function' || typeof core.createContext !== 'function' || typeof core.Portal !== 'function' || typeof components.Row !== 'function') process.exitCode = 1\"",
+    "package:smoke": "node --input-type=module --eval \"const [root, core, components, elements] = await Promise.all([import('flub.js'), import('flub.js/core'), import('flub.js/components'), import('flub.js/elements')]); if (typeof root.signal !== 'function' || typeof core.mount !== 'function' || typeof core.resource !== 'function' || typeof core.ErrorBoundary !== 'function' || typeof core.createContext !== 'function' || typeof core.Portal !== 'function' || typeof components.Grid !== 'function' || typeof components.ModalDialog !== 'function' || typeof elements.Article !== 'function' || typeof elements.Textarea !== 'function') process.exitCode = 1\"",
     "package:check": "publint && attw --pack --profile esm-only",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run test:guide && npm run test:conformance && npm run build && npm run examples:build && npm run package:smoke && npm run package:check && npm run size",
     "prepack": "npm run build"
@@ -83,17 +88,34 @@
   "packageManager": "npm@11.5.1",
   "size-limit": [
     {
-      "name": "core modules",
+      "name": "core runtime",
       "path": [
         "dist/owner.js",
         "dist/context.js",
         "dist/reactive.js",
         "dist/resource.js",
         "dist/dom.js",
-        "dist/control-flow.js",
-        "dist/elements.js"
+        "dist/control-flow.js"
       ],
-      "limit": "9 kB"
+      "limit": "8.5 kB"
+    },
+    {
+      "name": "element catalog",
+      "path": "dist/elements.js",
+      "limit": "1.25 kB"
+    },
+    {
+      "name": "component library",
+      "path": [
+        "dist/components.js",
+        "dist/components/collections.js",
+        "dist/components/disclosure.js",
+        "dist/components/fields.js",
+        "dist/components/forms.js",
+        "dist/components/layout.js",
+        "dist/components/typography.js"
+      ],
+      "limit": "4 kB"
     }
   ]
 }

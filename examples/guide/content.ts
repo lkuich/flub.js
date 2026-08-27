@@ -15,20 +15,26 @@ export const sections: readonly GuideSection[] = [
   { id: "reactivity", number: "02", label: "Reactivity", hint: "State" },
   { id: "dom", number: "03", label: "Real DOM", hint: "Bindings" },
   {
-    id: "control-flow",
+    id: "components",
     number: "04",
+    label: "Elements + components",
+    hint: "Toolbox",
+  },
+  {
+    id: "control-flow",
+    number: "05",
     label: "Control flow",
     hint: "Show + For",
   },
-  { id: "async", number: "05", label: "Async + errors", hint: "Resources" },
+  { id: "async", number: "06", label: "Async + errors", hint: "Resources" },
   {
     id: "context",
-    number: "06",
+    number: "07",
     label: "Context + portals",
     hint: "Ownership",
   },
-  { id: "lifecycle", number: "07", label: "Lifecycle", hint: "Cleanup" },
-  { id: "api", number: "08", label: "API index", hint: "Reference" },
+  { id: "lifecycle", number: "08", label: "Lifecycle", hint: "Cleanup" },
+  { id: "api", number: "09", label: "API index", hint: "Reference" },
 ];
 
 export const apiGroups: readonly ApiGroup[] = [
@@ -71,6 +77,50 @@ export const apiGroups: readonly ApiGroup[] = [
       ["provide(context, value, fn)", "Add a context value and owner scope."],
       ["useContext(context)", "Read the nearest provider."],
       ["onMount(fn) / onCleanup(fn)", "Connect work to an owner lifecycle."],
+    ],
+  ],
+  [
+    "Elements",
+    [
+      [
+        "Div(props), Main(props), …",
+        "Typed factories for every modern HTML tag.",
+      ],
+      ["H({ h, …props })", "Choose a native heading level at runtime."],
+      ["Svg(tag, props)", "Create any namespace-correct SVG element."],
+      [
+        "createElementFactory(tag)",
+        "Create a reusable, tag-specific native factory.",
+      ],
+    ],
+  ],
+  [
+    "Layout components",
+    [
+      ["Box / Flex / Row / Column", "Small composable layout primitives."],
+      ["Grid / Cluster", "Grid tracks or a wrapping inline group."],
+      ["Container / Center", "Constrain content or center its children."],
+      ["Spacer / AspectRatio", "Fill flex space or preserve media geometry."],
+    ],
+  ],
+  [
+    "Interface components",
+    [
+      [
+        "Heading / Text / CodeBlock",
+        "Semantic typography without theme styles.",
+      ],
+      [
+        "Field / *Input / SelectInput",
+        "Labeled controls with hint and error wiring.",
+      ],
+      ["Checkbox / Radio / Switch", "Accessible labeled choice controls."],
+      ["List / OrderedList", "Keyed collections with semantic list items."],
+      [
+        "Disclosure / ModalDialog",
+        "Native interactive elements with reactive ownership.",
+      ],
+      ["Alert / Status", "Live-region semantics with no visual policy."],
     ],
   ],
 ];

@@ -1,11 +1,18 @@
-import { Div, Text, element } from "../../../src/index.js";
+import {
+  Code,
+  DescriptionList,
+  Div,
+  Heading,
+  Link,
+  Text,
+} from "../../../src/index.js";
 import { apiGroups, repository, type ApiRow } from "../content.js";
 import { Section } from "../ui.js";
 
 export function ApiSection() {
   return Section({
     id: "api",
-    number: "08",
+    number: "09",
     eyebrow: "Public surface",
     title: "API reference.",
     intro: "Core primitives for state, rendering, async work, and lifecycle.",
@@ -20,19 +27,19 @@ export function ApiSection() {
           Div({
             children: [
               Text({ class: "overline", children: "Examples" }),
-              Text({ as: "h2", children: "Run the source examples." }),
+              Heading({ level: 2, children: "Run the source examples." }),
             ],
           }),
           Div({
             children: [
-              element("a", {
+              Link({
                 class: "button button--acid",
                 href: repository,
                 target: "_blank",
                 rel: "noreferrer",
                 children: "View source ↗",
               }),
-              element("a", {
+              Link({
                 class: "button button--quiet",
                 href: "/examples/todo/",
                 children: "Open todo example",
@@ -49,12 +56,11 @@ function ApiGroup(title: string, rows: readonly ApiRow[]) {
   return Div({
     class: "api-group",
     children: [
-      Text({ as: "h3", children: title }),
-      element("dl", {
-        children: rows.map(([term, description]) => [
-          element("dt", { children: element("code", { children: term }) }),
-          element("dd", { children: description }),
-        ]),
+      Heading({ level: 3, children: title }),
+      DescriptionList({
+        items: () => rows,
+        term: (row) => Code({ children: () => row()[0] }),
+        details: (row) => () => row()[1],
       }),
     ],
   });

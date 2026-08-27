@@ -17,7 +17,7 @@ export function ContextSection() {
   const { theme } = useTheme();
   return Section({
     id: "context",
-    number: "06",
+    number: "07",
     eyebrow: "Composition",
     title: "Context follows ownership.",
     intro:

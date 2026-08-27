@@ -1,5 +1,8 @@
 # Changelog
 
+- Added typed factories for every modern HTML element, a dedicated `elements`
+  entry point, and an expanded unstyled component layer for layout, typography,
+  forms, collections, disclosure, dialogs, and live regions.
 - Added owner-aware `ErrorBoundary` containment and a configurable unhandled
   error hook.
 - Added abortable, race-safe `resource()` state with boundary integration.

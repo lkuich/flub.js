@@ -38,21 +38,4 @@ export {
 export type { Accessor, Signal } from "./reactive.js";
 export { resource } from "./resource.js";
 export type { Resource, ResourceContext, ResourceOptions } from "./resource.js";
-export {
-  A,
-  Br,
-  Button,
-  Div,
-  Form,
-  H,
-  Hr,
-  Img,
-  Input,
-  Label,
-  Li,
-  Nbsp,
-  P,
-  Span,
-  Svg,
-  Ul,
-} from "./elements.js";
+export * from "./elements.js";

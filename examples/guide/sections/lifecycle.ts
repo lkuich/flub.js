@@ -6,7 +6,7 @@ import { Callout, CodeBlock, Section } from "../ui.js";
 export function LifecycleSection() {
   return Section({
     id: "lifecycle",
-    number: "07",
+    number: "08",
     eyebrow: "Ownership",
     title: "Disposal cleans owned work.",
     intro:

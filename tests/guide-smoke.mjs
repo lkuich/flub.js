@@ -42,7 +42,7 @@ try {
   await page.goto(guideUrl, { waitUntil: "domcontentloaded" });
   await page.locator("h1").waitFor();
   assert.match(await page.locator("h1").first().innerText(), /Reactive UI/);
-  assert.equal(await page.locator("main > section").count(), 9);
+  assert.equal(await page.locator("main > section").count(), 10);
   assert.ok(
     (await page.locator(".code-block .token--keyword").count()) > 0,
     "code examples should highlight JavaScript keywords",
@@ -62,6 +62,29 @@ try {
 
   await page.getByRole("button", { name: "Increase count" }).click();
   assert.equal(await page.locator(".counter-demo output").innerText(), "1");
+
+  assert.equal(await page.locator(".element-tags code").count(), 112);
+  await page.getByLabel("Filter factories").fill("table");
+  assert.equal(await page.locator(".element-tags code").count(), 1);
+  assert.equal(await page.locator(".element-tags code").innerText(), "Table");
+  await page.getByLabel("Filter factories").fill("");
+
+  await page.getByLabel("Display name").fill("Grace");
+  await page.getByLabel("Role").selectOption("designer");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  assert.equal(
+    await page.locator(".workbench-status").innerText(),
+    "Grace saved as designer.",
+  );
+
+  await page.getByRole("button", { name: "Open dialog" }).click();
+  assert.equal(
+    await page
+      .getByRole("dialog", { name: "Controlled by a signal." })
+      .isVisible(),
+    true,
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
 
   await page.getByRole("button", { name: "Search documentation" }).click();
   await page.locator(".search-box input").fill("portal");

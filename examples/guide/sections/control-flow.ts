@@ -18,7 +18,7 @@ interface KeyedItem {
 export function ControlFlowSection() {
   return Section({
     id: "control-flow",
-    number: "04",
+    number: "05",
     eyebrow: "Dynamic structure",
     title: "Conditional and keyed regions.",
     intro:
