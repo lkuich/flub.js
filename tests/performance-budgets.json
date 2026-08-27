@@ -1,0 +1,11 @@
+{
+  "mountDisposeMs": 1000,
+  "keyedChurnMs": 3000,
+  "boundaryRecoveryMs": 1000,
+  "resourceChurnMs": 1000,
+  "portalChurnMs": 1000,
+  "totalMs": 6000,
+  "maxDetachedNodes": 5,
+  "maxEventListenerDelta": 5,
+  "maxLiveWeakRefs": 0
+}

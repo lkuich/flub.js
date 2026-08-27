@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+      - name: Verify release tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: node --input-type=commonjs --eval "const pkg = require('./package.json'); if (process.env.RELEASE_TAG !== 'v' + pkg.version) process.exitCode = 1"
+      - name: Publish prerelease
+        if: ${{ github.event.release.prerelease }}
+        run: npm publish --tag next
+      - name: Publish stable release
+        if: ${{ !github.event.release.prerelease }}
+        run: npm publish

@@ -32,7 +32,7 @@ h1 {
   background: #000;
   color: #fff;
   text-decoration: none;
-  font-family: arial,sans-serif;
+  font-family: arial, sans-serif;
   text-align: center;
   font-weight: 700;
   padding: 5px 40px;
@@ -80,4 +80,8 @@ h1 {
   position: relative;
   left: -5px;
   top: -5px;
+}
+
+.error {
+  color: #b91c1c;
 }

@@ -1,145 +1,243 @@
 # flub.js
-<img src="https://i.giphy.com/media/G918yAdtAeaqs/giphy.gif" />
 
-With inspiration from React and Flutter, flub is a minimal JS framework (`core` sits little over 1 kB) for quickly prototyping basic JS frontend apps. Born purely out of the hatred of working with vanilla JS, and all the hassle of setting up and deploying frameworks like React, Vue, or Angular; flub is meant to be a helper where other, more heavy handed solutions might not be warranted.
+flub is a tiny client-side DOM microframework. Components construct real DOM
+once; signals update only the text, properties, styles, and keyed regions that
+depend on them. There is no virtual DOM, compiler, or production dependency.
 
-Some advantages of flub.js:
-- Vanilla JS, no external dependancies, components are just POCO functions, no compilation, virtual DOM, translation, ect
-- Extensible, since it's just functions, you can easily wrap components in your own functions to give them default properties and behaviour
-- Simple, no surprises, no new API's to learn, functions simply pass their props as HTML attributes:<br />`Img({ src: '...', class: 'apple' })` === `<img src="..." class="apple" />`
-- Stupid simple state, `setState` and `useCreation` are provided to your component to update a components own state. The component is completely re-rendered with each state update
-- Easy to integrate and isolate, your components can attach to specific HTML elements, your entire app doesn't have to be in flub
-- Tiny, there's really not much going on here.
+> v2 is currently an alpha. The v1 `setState` rerendering API has been removed
+> because replacing component roots cannot preserve DOM or component identity.
 
-## UNPKG
+## Install
 
-Import production `core` and `components` libraries from UNPKG
-
-```js
-import { App, Frag } from 'https://unpkg.com/flub.js/dist/core.js';
-import { Row, Text } from 'https://unpkg.com/flub.js/dist/components.js';
+```bash
+npm install flub.js@next
 ```
 
-## Installation
-
-Point to your `index.js` as a module in your `index.html`
-
-```html
-<body>
-  <!-- ... -->
-
-  <script src="index.js" type="module"></script>
-</body>
-```
-
-flub provides a `core` library, that gives you access to underlying supporting elements such as `Div`, `P`, `A`, ect. They all follow a format of `Elm({ children: [], props })`.
-
-In your `index.js`, import `flub` and scaffold your `app`
-
 ```js
-import { App, Div } from 'flub/core.js';
+import { Btn, Column, Row, Text, mount, signal } from "flub.js";
 
-// Our App's entry point
-App(document.body, { children: [
-  Div({ text: "Hello world!" })
-]});
-```
+mount(document.body, Counter);
 
-flub also provides a `components` module which adds support for common positional arguments to reduce bracket clutter, as well as some helpful components
+function Counter() {
+  const count = signal(0);
 
-```js
-import { Box, FauxLink, Btn, Row, Text } from 'flub/components.js';
-
-function Home({ name = 'default' }, { setState, useCreation }) {
-  useCreation(() => console.log("This will only run on first render"));
-
-  console.log("However this will run every render");
-
-  // Box is a Div, takes element or an array of elements
-  return Box([
-    // FaxuLink is an anchor with an onclick listener
-    FauxLink(`Hello ${name}!`, () => alert(`Hello ${name}!`)),
-    Btn("Click to change name", () =>
-      // To update the component's state, call setState provided in the function params
-      setState({ name: "flub" })
-    ),
-    // Row is a flexbox
-    Row([
-      // Text is a p tag
-      Text('Item 1'),
-      // We can change the type of tag to be a header
-      Text('Item 2', { type: 'h2' })
-    ], { gap: '12px' })
-  ]);
+  return Column({
+    gap: 16,
+    children: [
+      Text({ as: "h1", children: () => `Count: ${count()}` }),
+      Row({
+        gap: 8,
+        children: [
+          Btn({ children: "−", onClick: () => count.update((n) => n - 1) }),
+          Btn({ children: "+", onClick: () => count.update((n) => n + 1) }),
+        ],
+      }),
+    ],
+  });
 }
 ```
 
-## Usage
+`mount()` returns a disposal function that removes the mounted range and cleans
+up every owned effect and event listener.
 
-At it's core, our most basic object is a `Frag`. Each `Frag` has a `type`, and `children`. A `child` can be a DOM Element like so:
+## Mental model
+
+Components are ordinary functions and are called once. Call nested components
+normally:
 
 ```js
-App(document.body, { children: [
-  Div({ text: "Hello world!" })
-]});
+Div({ children: Heading() });
 ```
 
-Or a function signature, which gives us access to the `setState` function, which lets us update our component's state by completely re-rendering the component in the DOM
+A function in a DOM value position is a reactive accessor:
 
 ```js
-import { App, Div, P } from 'flub/core.js';
+const name = signal("Ada");
 
-App(document.body, { children: [
-  Home
-]});
+Text({ children: () => `Hello, ${name()}` });
+Input({ value: name, disabled: () => name() === "" });
+```
 
-function Home({ name = 'default' }, { setState }) {
-  return Div({ children: [
-    P({ text: `Hello ${name}!` }),
-    Button({ text: "Click to change name", onclick: () => {
-      setState({ name: "flub" });
-    }})
-  ]});
+This explicit distinction lets flub update a text node or DOM property directly
+instead of rerunning the component and diffing a second tree.
+
+## Reactive state
+
+```js
+const first = signal("Ada");
+const last = signal("Lovelace");
+const fullName = computed(() => `${first()} ${last()}`);
+
+effect(() => console.log(fullName()));
+
+batch(() => {
+  first.set("Grace");
+  last.set("Hopper");
+});
+```
+
+- `signal(value)` creates a callable accessor with `.set()` and `.update()`.
+- `computed(fn)` is lazy and cached.
+- `effect(fn)` runs immediately, then once per asynchronous update batch.
+- `batch(fn)` groups related writes.
+- `untrack(fn)` reads signals without adding dependencies.
+
+## Dynamic structure
+
+Use `Show` and `For` when the DOM structure itself changes:
+
+```js
+Show(
+  () => session() !== null,
+  () => Dashboard(),
+  () => Login(),
+);
+
+For(
+  todos,
+  (todo, index) =>
+    Div({
+      "data-index": index,
+      children: () => todo().title,
+    }),
+  { key: (todo) => todo.id },
+);
+```
+
+`Show` disposes the inactive branch. `For` moves existing keyed nodes during a
+reorder and gives each item its own reactive value and cleanup scope.
+
+## Errors and asynchronous data
+
+`ErrorBoundary` contains failures from components, reactive DOM bindings,
+effects, and lifecycle hooks. Resetting disposes the failed subtree and creates
+a fresh owner:
+
+```js
+ErrorBoundary({
+  children: () => Dashboard(),
+  fallback: (error, reset) =>
+    Btn({ children: `Retry: ${error.message}`, onClick: reset }),
+});
+```
+
+`resource(source, fetcher)` tracks loading, errors, and the latest value. It
+aborts the previous request when its source changes or its owner is disposed,
+and ignores late responses:
+
+```js
+const users = resource(userQuery, async (query, { signal }) => {
+  const response = await fetch(`/api/users?q=${query}`, { signal });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return response.json();
+});
+
+Show(users.loading, () => Text({ children: "Loading…" }));
+For(
+  () => users.value() ?? [],
+  (user) => Text({ children: user().name }),
+);
+```
+
+Reading `resource.value()` throws a stored request error, so a reactive consumer
+automatically enters its nearest `ErrorBoundary`. Read `resource.error()` to
+build an inline error state instead. Resources also provide `.refetch()`,
+`.mutate(value)`, and `.dispose()`.
+
+Scheduled errors without a boundary are rethrown in a microtask by default.
+Hosts can replace that behavior with `setUnhandledErrorHandler(handler)` for
+logging or crash reporting; the function returns a restore callback.
+
+## Context and portals
+
+Context values follow the owner tree and avoid global singletons or prop
+drilling. Providers create their own cleanup scope, and the nearest provider
+wins:
+
+```js
+const Theme = createContext("paper");
+
+provide(Theme, "night", () => App());
+
+function Toolbar() {
+  const theme = useContext(Theme);
+  return Text({ children: `Theme: ${theme}` });
 }
 ```
 
-## Examples
-
-Here's a simple `Counter` app using `flub components`!
+`Portal` renders a factory into another element or shadow root without changing
+its logical owner. Portalled components retain context, lifecycle cleanup, and
+their nearest error boundary:
 
 ```js
-import { App } from 'https://unpkg.com/flub.js/dist/core.js';
-import { Row, Btn, Text } from 'https://unpkg.com/flub.js/dist/components.js';
+Portal({
+  target: document.body,
+  children: () => Modal(),
+});
+```
 
-App(document.body, { children: [
-  Counter
-]});
+## Lifecycle
 
-function Counter({ count = 0 }, { setState }) {
-  return Row([
-    // Since we want to pass 'count' to a child component,
-    //  we have to supply the prop, and it's hooks (so it can access setState, and useCreation!)
-    (_, hooks) => CounterLabel({ ..._, count }, hooks),
+```js
+function Clock() {
+  const time = signal(new Date());
+  const timer = setInterval(() => time.set(new Date()), 1000);
 
-    Btn("+", () =>
-      setState({ count: count + 1 })
-    ),
+  onMount(() => console.log("mounted"));
+  onCleanup(() => clearInterval(timer));
 
-    Btn("-", () =>
-      setState({ count: count - 1 })
-    )
-  ], { gap: '2px', alignItems: 'center' });
-}
-
-function CounterLabel({ count = 0 }) {
-  return Text(`Count: ${count}`, { type: 'h1' });
+  return Text({ children: () => time().toLocaleTimeString() });
 }
 ```
 
-Check out the [SnapShot flub app](https://codesandbox.io/s/lingering-darkness-640hgr?fontsize=14&hidenavigation=1&theme=dark) for a more complete example!
+Use `component(Clock)` when a nested component needs a distinct lifecycle scope.
+Dynamic `Show` branches and `For` items already receive their own scopes.
 
-[![Edit lingering-darkness-640hgr](https://codesandbox.io/static/img/play-codesandbox.svg)](https://codesandbox.io/s/lingering-darkness-640hgr?fontsize=14&hidenavigation=1&theme=dark)
+## DOM behavior
 
-### Footnotes
+`element(tag, props)` and the element helpers use native DOM semantics:
 
-Just an experiment! Major API changes inbound, not for production use.
+- Boolean properties such as `disabled` and `checked` are not stringified.
+- `value`, `selected`, and other DOM properties update as properties.
+- `aria-*`, `data-*`, and unknown values remain attributes.
+- `class` supports strings, arrays, and conditional objects.
+- `style` supports strings and objects; numeric dimensional values use pixels.
+- `onClick`, `onclick`, and `on:custom-event` use `addEventListener`.
+- String event handlers and raw `innerHTML` are rejected.
+- `Svg(tag, props)` creates namespace-correct SVG elements.
+
+Use `attr:name` or `prop:name` to explicitly select attribute or property behavior
+for unusual custom elements.
+
+## Package entry points
+
+```js
+import { signal, mount } from "flub.js/core";
+import { Row, Text } from "flub.js/components";
+```
+
+The package is ESM-only and includes TypeScript declarations and source maps.
+Its intended scope is client-rendered widgets, islands, internal tools, and
+small-to-medium browser applications. SSR, hydration, routing, and a JSX
+compiler are not v2 goals.
+
+## Development
+
+```bash
+npm install
+npx playwright install chromium
+npm run dev
+npm run test:guide
+npm run test:conformance
+npm run check
+```
+
+The complete flub-powered field guide is available at `/examples/guide/`. It is
+written in TypeScript and dogfoods the local framework source through Vite.
+`npm run check` runs strict typechecking across the library, tests, and
+TypeScript examples, plus linting, formatting verification, unit, browser, and
+guide smoke tests, package-contract validation, and the bundle-size budget.
+
+See [the design contract](docs/DESIGN.md) for the architectural boundaries.
+See [the conformance contract](docs/CONFORMANCE.md) for lifecycle workloads,
+garbage-collection checks, and committed performance budgets.

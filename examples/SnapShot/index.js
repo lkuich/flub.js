@@ -1,81 +1,109 @@
-import { App, Img, Span, Button, Nbsp } from 'https://unpkg.com/flub.js/dist/core.js';
-import { Row, Btn, Text, Link, Column, Box, ManagedForm, TextInput } from 'https://unpkg.com/flub.js/dist/components.js';
+import {
+  Box,
+  Btn,
+  Column,
+  ErrorBoundary,
+  For,
+  Img,
+  Link,
+  ManagedForm,
+  Row,
+  Show,
+  Text,
+  TextInput,
+  mount,
+  resource,
+  signal,
+} from "/src/index.ts";
 
-const flubGithub = 'https://github.com/lkuich/flub.js';
+const flubGithub = "https://github.com/lkuich/flub.js";
 
-App(document.body, { children: [
-  Span({ class: 'fork-me', children: [
-    Link('Try Flub.js on GitHub!', flubGithub, { target: '_blank' }),
-  ]}),
-  Main
-]});
+mount(document.body, Main);
 
-function flickrSearch({ flickrApiKey, search }) {
-  return fetch(`https://api.flickr.com/services/rest/?method=flickr.photos.search&api_key=${flickrApiKey}&tags=${search}&format=json&nojsoncallback=1`)
-    .then(res => res.json())
-    .then(res => res.photos.photo.map(photo => `https://farm${photo.farm}.staticflickr.com/${photo.server}/${photo.id}_${photo.secret}.jpg`))
+function Main() {
+  return ErrorBoundary({
+    children: SearchApp,
+    fallback: (error, reset) =>
+      Column({
+        gap: 12,
+        align: "center",
+        children: [
+          Text({
+            class: "error",
+            children: error instanceof Error ? error.message : "Search failed",
+          }),
+          Btn({ children: "Try again", onClick: reset }),
+        ],
+      }),
+  });
 }
 
-function Main({ search }, { setState }) {
-  return Column([
-    Heading,
+function SearchApp() {
+  const search = signal("mountains");
+  const books = resource(search, async (query, { signal: abortSignal }) => {
+    const url = new URL("https://openlibrary.org/search.json");
+    url.searchParams.set("q", query);
+    url.searchParams.set("limit", "24");
+    url.searchParams.set("fields", "key,title,cover_i");
 
-    ManagedForm({
-      name: 'search-form',
-      class: 'search-form',
-      children: [
-        Button({ text: "Search", type: 'submit' })
-      ]
-    }, {
-      fields: [
-        TextInput({ name: 'search', placeholder: 'Search', class: 'search-input' })
-      ],
-      onSubmit: (e, formData) => setState(formData)
-    }),
-
-    RecommendedSearches(setState),
-
-    (_, hooks) => SearchResults({ ..._, search }, hooks)
-  ], { alignItems: 'center' });
-}
-
-function Heading() {
-  return Column([
-    Text([
-      'SnapShot in',
-      Nbsp(),
-      Link('flub.js', flubGithub, { target: '_blank' })
-    ], { type: 'h1' }),
-    Text([
-      "Based off of: ",
-      Nbsp(),
-      Link('SnapShot React', 'https://github.com/Yog9/SnapShot', { target: '_blank' })
-    ]),
-  ], { alignItems: 'center' });
-}
-
-function RecommendedSearches(setSearch) {
-  return Row([
-    Btn('Mountains', () => setSearch({ search: 'mountains' })),
-    Btn('Beaches', () => setSearch({ search: 'beaches' })),
-    Btn('Birds', () => setSearch({ search: 'birds' })),
-    Btn('Food', () => setSearch({ search: 'food' }))
-  ], { gap: '12px' });
-}
-
-function SearchResults({ search = 'mountains', images = [] }, { setState, useCreation }) {
-  useCreation(async () => {
-    if (search) {
-      const images = await flickrSearch({ flickrApiKey: '636e1481b4f3c446d26b8eb6ebfe7127', search: search.toLowerCase() })
-      setState({ images });
-    }
+    const response = await fetch(url, { signal: abortSignal });
+    if (!response.ok) throw new Error(`Search failed (${response.status})`);
+    const result = await response.json();
+    return result.docs.filter((book) => book.cover_i);
   });
 
-  return Column([
-    search && Text(`${search} Images`, { type: 'h2' }),
-    Box(images.map(src =>
-      Link(Img({ src }), src, { target: '_blank' })
-    ), { class: 'grid' }),
-    images.length === 0 && Text('No images found', { type: 'h3' })
-  ], { gap: '12px', alignItems: 'center' });
+  return Column({
+    gap: 20,
+    align: "center",
+    children: [
+      Text({
+        as: "h1",
+        children: [
+          "SnapShot in ",
+          Link({ children: "flub.js", href: flubGithub }),
+        ],
+      }),
+      ManagedForm({
+        class: "search-form",
+        fields: TextInput({
+          name: "search",
+          placeholder: "Search books",
+          class: "search-input",
+        }),
+        children: Btn({ type: "submit", children: "Search" }),
+        onSubmit: (_event, values) => {
+          if (typeof values.search === "string" && values.search.trim())
+            search.set(values.search.trim());
+        },
+      }),
+      Row({
+        gap: 12,
+        children: ["Mountains", "Beaches", "Birds", "Food"].map((term) =>
+          Btn({
+            children: term,
+            onClick: () => search.set(term.toLowerCase()),
+          }),
+        ),
+      }),
+      Text({ as: "h2", children: () => `${search()} books` }),
+      Show(books.loading, () => Text({ children: "Loading…" })),
+      Box({
+        class: "grid",
+        children: For(
+          () => books.value() ?? [],
+          (book) =>
+            Link({
+              href: () => `https://openlibrary.org${book().key}`,
+              target: "_blank",
+              children: Img({
+                src: () =>
+                  `https://covers.openlibrary.org/b/id/${book().cover_i}-M.jpg`,
+                alt: () => book().title,
+              }),
+            }),
+          { key: (book) => book.key },
+        ),
+      }),
+    ],
+  });
 }

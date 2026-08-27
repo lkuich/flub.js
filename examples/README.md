@@ -1,11 +1,16 @@
 # Examples
 
-- [A `core` only example](https://github.com/lkuich/flub.js/blob/master/examples/core)
-- [A Todo list example](https://github.com/lkuich/flub.js/blob/master/examples/todo)
-- [A more complete `components` example](https://github.com/lkuich/flub.js/blob/master/examples/SnapShot)
+- `core`: signals and reactive text without subtree replacement
+- `todo`: forms, keyed list reconciliation, and fallback content
+- `SnapShot`: asynchronous effects, cancellation, conditional regions, and a keyed image grid
+- `guide`: the TypeScript documentation site and full-framework dogfood app
 
-To load a module locally, you'll need to run the examples in a webserver. For example with [`http-server`](https://www.npmjs.com/package/http-server):
+All examples import the local source. Start the Vite development server:
 
 ```bash
-http-server -c-1
+npm run dev
 ```
+
+Open `/examples/guide/` for the full interactive flub field guide. It dogfoods
+context, portals, resources, error boundaries, keyed control flow, and
+responsive UI. The individual example URLs remain available from the guide.

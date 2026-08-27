@@ -1,23 +1,45 @@
-import { App, Button } from 'https://unpkg.com/flub.js/dist/core.js';
-import { Column, ManagedForm, TextInput, List } from 'https://unpkg.com/flub.js/dist/components.js';
+import {
+  Btn,
+  Column,
+  List,
+  ManagedForm,
+  Text,
+  TextInput,
+  mount,
+  signal,
+} from "/src/index.ts";
 
-App(document.body, { children: [
-  TodoList
-]});
+mount(document.body, TodoList);
 
-function TodoList({ items = [] }, { setState }) {
-  return Column([
-    ManagedForm({
-      name: 'add-form',
-      children: [
-        Button({ text: "Add", type: 'submit' })
-      ]
-    }, {
-      fields: [
-        TextInput({ name: 'item', placeholder: 'Item', label: 'Add Todo' })
-      ],
-      onSubmit: (e, { item }) => setState({ items: items.concat(item) })
-    }),
-    List(items)
-  ]);
+function TodoList() {
+  const todos = signal([]);
+  let nextId = 1;
+
+  return Column({
+    gap: 16,
+    children: [
+      Text({ as: "h1", children: "Todos" }),
+      ManagedForm({
+        fields: TextInput({
+          name: "item",
+          placeholder: "What needs doing?",
+          label: "New todo",
+        }),
+        children: Btn({ type: "submit", children: "Add" }),
+        onSubmit: (event, values) => {
+          const title =
+            typeof values.item === "string" ? values.item.trim() : "";
+          if (!title) return;
+          todos.update((items) => [...items, { id: nextId++, title }]);
+          event.currentTarget.reset();
+        },
+      }),
+      List({
+        items: todos,
+        key: (todo) => todo.id,
+        render: (todo) => () => todo().title,
+        fallback: () => Text({ children: "Nothing here yet." }),
+      }),
+    ],
+  });
 }

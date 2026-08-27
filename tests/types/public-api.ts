@@ -1,0 +1,74 @@
+import {
+  Button,
+  Div,
+  ErrorBoundary,
+  For,
+  Input,
+  Show,
+  Text,
+  computed,
+  mount,
+  Portal,
+  createContext,
+  provide,
+  resource,
+  signal,
+  useContext,
+  type Child,
+} from "../../src/index.js";
+
+interface Todo {
+  id: number;
+  title: string;
+}
+
+const name = signal<string | null>("Ada");
+const todos = signal<Todo[]>([]);
+const completed = computed(() => todos().length === 0);
+const remoteTodos = resource(
+  () => name() ?? "",
+  async (query, { signal: abortSignal }) => {
+    void abortSignal;
+    return [{ id: 1, title: query }];
+  },
+);
+const titleContext = createContext("flub");
+
+const tree: Child = Div({
+  class: { complete: completed },
+  children: [
+    Input({
+      value: () => name() ?? "",
+      disabled: () => name() === null,
+      onInput: (event) => name.set(event.currentTarget.value),
+    }),
+    Button({ children: "Clear", onClick: () => name.set(null) }),
+    Show(
+      () => name() !== null,
+      () => Text({ children: () => `Hello, ${name()}` }),
+    ),
+    For(
+      todos,
+      (todo, index) =>
+        Div({
+          "data-index": index,
+          children: () => `${todo().title} (${index()})`,
+        }),
+      { key: (todo) => todo.id },
+    ),
+    ErrorBoundary({
+      children: () => Div({ children: () => remoteTodos.value()?.length }),
+      fallback: (error, reset) =>
+        Button({ children: String(error), onClick: reset }),
+    }),
+    provide(titleContext, "guide", () =>
+      Portal({
+        target: document.body,
+        children: () => Div({ children: useContext(titleContext) }),
+      }),
+    ),
+  ],
+});
+
+const dispose: () => void = mount(document.body, () => tree);
+void dispose;
