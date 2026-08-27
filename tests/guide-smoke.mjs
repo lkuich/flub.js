@@ -41,7 +41,6 @@ try {
     await staticPage.locator("#dom").innerText(),
     /Start with static HTML/,
   );
-  assert.equal(await staticPage.locator(".framework-map__point").count(), 9);
   assert.equal(
     await staticPage.locator("[data-guide-search-panel]").isHidden(),
     true,
@@ -74,7 +73,6 @@ try {
     await page.locator(".code-block code").first().innerText(),
     /import \{ Btn, Text, mount, signal \}/,
   );
-  assert.equal(await page.locator(".framework-map__point").count(), 9);
 
   await page.getByRole("button", { name: "Increase count" }).click();
   assert.equal(await page.locator(".counter-demo output").innerText(), "1");

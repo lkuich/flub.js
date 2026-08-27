@@ -977,172 +977,6 @@ kbd {
   color: #171914;
 }
 
-.static-rendering,
-.framework-map {
-  margin-top: clamp(4rem, 8vw, 7rem);
-}
-
-.framework-map {
-  margin-right: 0;
-  margin-bottom: 0;
-  margin-left: 0;
-  padding-top: 2rem;
-  border-top: 1px solid var(--ink);
-}
-
-.framework-map__heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 0.72fr);
-  gap: 2rem;
-  align-items: end;
-}
-
-.framework-map__heading .overline {
-  margin: 0 0 0.75rem;
-  color: var(--orange);
-}
-
-.framework-map__heading h3 {
-  max-width: 660px;
-  margin: 0;
-  font-size: clamp(2rem, 4vw, 3.5rem);
-  font-weight: 400;
-  letter-spacing: -0.035em;
-  line-height: 1;
-}
-
-.framework-map__heading > p {
-  max-width: 470px;
-  margin: 0;
-  color: var(--ink-soft);
-}
-
-.framework-map__stage {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
-  grid-template-rows: minmax(430px, 46vw) auto;
-  max-height: 620px;
-  margin-top: 2.5rem;
-}
-
-.framework-map__plot {
-  position: relative;
-  grid-column: 2;
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--ink);
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-}
-
-.framework-map__quadrants {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-}
-
-.framework-map__quadrant {
-  position: relative;
-  padding: 1rem;
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-soft);
-}
-
-.framework-map__quadrant:nth-child(2n) {
-  border-right: 0;
-}
-
-.framework-map__quadrant:nth-child(n + 3) {
-  border-bottom: 0;
-}
-
-.framework-map__quadrant small {
-  display: block;
-  margin-bottom: 0.35rem;
-  font:
-    500 0.58rem/1 "IBM Plex Mono",
-    monospace;
-}
-
-.framework-map__quadrant p {
-  max-width: 13rem;
-  margin: 0;
-  font:
-    500 0.65rem/1.25 "IBM Plex Mono",
-    monospace;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.framework-map__point {
-  --point-offset: 3px;
-  position: absolute;
-  z-index: 2;
-  top: var(--map-y);
-  left: var(--map-x);
-  display: inline-block;
-  padding: 0.38rem 0.52rem;
-  border: 1px solid var(--ink);
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: var(--point-offset) var(--point-offset) 0 var(--paper-deep);
-  font:
-    500 0.64rem/1 "IBM Plex Mono",
-    monospace;
-  text-decoration: none;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
-}
-
-.framework-map__point:hover,
-.framework-map__point:focus-visible {
-  --point-offset: 5px;
-  z-index: 3;
-}
-
-.framework-map__point.is-flub {
-  z-index: 4;
-  padding: 0.55rem 0.7rem;
-  background: var(--acid);
-  color: #171914;
-  box-shadow: 5px 5px 0 var(--orange);
-  font-size: 0.74rem;
-}
-
-.framework-map__axis {
-  margin: 0;
-  color: var(--ink-soft);
-  font:
-    500 0.58rem/1 "IBM Plex Mono",
-    monospace;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.framework-map__axis--y {
-  grid-row: 1;
-  display: grid;
-  place-items: center;
-  padding: 0.5rem 0;
-  writing-mode: sideways-lr;
-}
-
-.framework-map__axis--x {
-  grid-column: 2;
-  padding-top: 0.8rem;
-  text-align: center;
-}
-
-.framework-map figcaption {
-  max-width: 800px;
-  margin: 1.1rem 0 0 2rem;
-  color: var(--ink-soft);
-  font-size: 0.78rem;
-  line-height: 1.4;
-}
-
 .diagram-arrow {
   padding-left: 1rem;
   font:
@@ -2342,9 +2176,6 @@ kbd {
   .component-reference__intro {
     position: static;
   }
-  .framework-map__stage {
-    grid-template-rows: 470px auto;
-  }
 }
 
 @media (max-width: 820px) {
@@ -2453,9 +2284,6 @@ kbd {
   .footer p {
     text-align: left;
   }
-  .framework-map__heading {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 560px) {
@@ -2547,28 +2375,6 @@ kbd {
     min-height: 48px;
     border-top: 1px solid var(--ink);
     border-left: 0;
-  }
-  .framework-map__stage {
-    grid-template-columns: 1.4rem minmax(0, 1fr);
-    grid-template-rows: 460px auto;
-  }
-  .framework-map__quadrant {
-    padding: 0.65rem;
-  }
-  .framework-map__quadrant p {
-    max-width: 8rem;
-    font-size: 0.56rem;
-  }
-  .framework-map__point {
-    padding: 0.3rem 0.38rem;
-    font-size: 0.56rem;
-  }
-  .framework-map__point.is-flub {
-    padding: 0.45rem 0.55rem;
-    font-size: 0.64rem;
-  }
-  .framework-map figcaption {
-    margin-left: 1.4rem;
   }
   .callout {
     grid-template-columns: 1fr;
