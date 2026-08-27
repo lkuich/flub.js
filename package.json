@@ -47,7 +47,7 @@
   },
   "scripts": {
     "dev": "npm run build && vite",
-    "examples:build": "vite build",
+    "examples:build": "npm run build && vite build",
     "build": "npm run build:runtime && npm run build --workspace @flub/static",
     "build:runtime": "tsc -p tsconfig.build.json",
     "typecheck": "npm run build && tsc -p tsconfig.json --noEmit",
