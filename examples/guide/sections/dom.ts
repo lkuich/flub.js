@@ -1,4 +1,5 @@
 import { Div, Span, Text, element } from "flub.js";
+import { FrameworkMap } from "../framework-map.js";
 import { snippets } from "../snippets.js";
 import { CodeBlock, Section } from "../ui.js";
 
@@ -66,6 +67,7 @@ export function DomSection() {
           }),
         ],
       }),
+      FrameworkMap(),
     ],
   });
 }
