@@ -12,6 +12,10 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         guide: resolve(import.meta.dirname, "examples/guide/index.html"),
+        pixelParty: resolve(
+          import.meta.dirname,
+          "examples/pixel-party/index.html",
+        ),
         counter: resolve(import.meta.dirname, "examples/core/index.html"),
         todo: resolve(import.meta.dirname, "examples/todo/index.html"),
         snapshot: resolve(import.meta.dirname, "examples/SnapShot/index.html"),

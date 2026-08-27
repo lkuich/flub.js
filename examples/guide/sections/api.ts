@@ -37,6 +37,11 @@ export function ApiSection() {
                 href: "/examples/todo/",
                 children: "Open todo example",
               }),
+              element("a", {
+                class: "button button--quiet",
+                href: "/examples/pixel-party/",
+                children: "Open Pixel Party",
+              }),
             ],
           }),
         ],
