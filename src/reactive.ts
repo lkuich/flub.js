@@ -26,11 +26,13 @@ interface EffectComputation extends Computation {
   runOwner: Owner | null;
 }
 
+/** A tracked value reader. Use `peek()` to read without subscribing. */
 export interface Accessor<T> {
   (): T;
   peek(): T;
 }
 
+/** A writable accessor with direct and functional update methods. */
 export interface Signal<T> extends Accessor<T> {
   set(value: T): T;
   update(updater: (value: T) => T): T;
@@ -82,6 +84,7 @@ function executeEffect(effect: EffectComputation): void {
   }
 }
 
+/** Immediately runs all queued effects. Most application code should use `nextTick()`. */
 export function flushEffects(): void {
   if (flushing) return;
 
@@ -123,6 +126,7 @@ export function flushEffects(): void {
   }
 }
 
+/** Creates fine-grained writable state using `Object.is` change detection. */
 export function signal<T>(initialValue: T): Signal<T> {
   let value = initialValue;
   const dependency: Dependency = { observers: new Set() };
@@ -145,6 +149,7 @@ export function signal<T>(initialValue: T): Signal<T> {
   return read;
 }
 
+/** Runs owned side-effect work now and again when its signal dependencies change. */
 export function effect(callback: () => void): Cleanup {
   if (isStaticRendering()) return () => undefined;
 
@@ -179,6 +184,7 @@ export function effect(callback: () => void): Cleanup {
   return () => disposeOwner(owner);
 }
 
+/** Creates a lazy, cached accessor derived from other reactive values. */
 export function computed<T>(calculate: () => T): Accessor<T> {
   const owner = createOwner(getOwner());
   const output: Dependency = { observers: new Set() };
@@ -231,6 +237,7 @@ export function computed<T>(calculate: () => T): Accessor<T> {
   return read;
 }
 
+/** Defers effect flushing until a group of signal writes completes. */
 export function batch<T>(callback: () => T): T {
   batchDepth += 1;
   try {
@@ -241,6 +248,7 @@ export function batch<T>(callback: () => T): T {
   }
 }
 
+/** Executes a callback without recording reactive dependencies. */
 export function untrack<T>(callback: () => T): T {
   const previousComputation = activeComputation;
   activeComputation = null;
@@ -251,6 +259,7 @@ export function untrack<T>(callback: () => T): T {
   }
 }
 
+/** Resolves after effects queued in the current turn have flushed. */
 export function nextTick(): Promise<void> {
   return Promise.resolve().then(() => {
     if (effectQueue.size > 0) flushEffects();

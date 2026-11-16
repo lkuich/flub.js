@@ -28,6 +28,7 @@ function removeMarkers(node: Node): void {
   }
 }
 
+/** Renders a flub component's initial DOM to an HTML string. */
 export function renderToString<P>(component: Component<P>, props: P): string;
 export function renderToString(component: Component<void>): string;
 export function renderToString<P>(component: Component<P>, props?: P): string {

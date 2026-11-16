@@ -1,0 +1,4 @@
+interface:
+  display_name: "Flub"
+  short_description: "Build and debug tiny native-DOM flub apps"
+  default_prompt: "Use the installed flub.js docs and TypeScript runtime as the source of truth, then implement and verify this flub task."

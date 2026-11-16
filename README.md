@@ -42,12 +42,16 @@ up every owned effect and event listener.
 
 ## Mental model
 
-Components are ordinary functions and are called once. Call nested components
-normally:
+Components are ordinary functions and are called once. Plain composition can
+call a stateless helper normally:
 
 ```js
 Div({ children: Heading() });
 ```
+
+Use `component(Child, props)` when a nested component needs its own lifecycle,
+context, or error ownership. `Show` branches and `For` items already create
+owned scopes.
 
 A function in a DOM value position is a reactive accessor:
 
@@ -306,3 +310,20 @@ guide smoke tests, package-contract validation, and the bundle-size budget.
 See [the design contract](docs/DESIGN.md) for the architectural boundaries.
 See [the conformance contract](docs/CONFORMANCE.md) for lifecycle workloads,
 garbage-collection checks, and committed performance budgets.
+
+## Agent context
+
+flub publishes its TypeScript runtime and a compact, version-matched agent
+context with the npm package. An agent can read almost the entire runtime in
+dependency order instead of relying on framework guesses:
+
+```text
+node_modules/flub.js/docs/agent/README.md
+node_modules/flub.js/src/
+```
+
+Install the repository's skill with `npx skills add lkuich/flub.js --skill flub`.
+For a flub application, copy
+`node_modules/flub.js/docs/agent/project-AGENTS.md` to the project root as
+`AGENTS.md`. The hosted guide also exposes `/llms.txt` for discovery and
+`/llms-full.txt` as a single-file context pack.

@@ -1,14 +1,17 @@
 import { effect, signal, type Accessor } from "./reactive.js";
 import { onCleanup } from "./owner.js";
 
+/** Per-request context supplied to a resource fetcher. */
 export interface ResourceContext {
   readonly signal: AbortSignal;
 }
 
+/** Initial resource configuration. */
 export interface ResourceOptions<T> {
   readonly initialValue?: T;
 }
 
+/** Reactive state and controls for latest-request-wins asynchronous work. */
 export interface Resource<T> {
   readonly value: Accessor<T | undefined>;
   readonly loading: Accessor<boolean>;
@@ -18,6 +21,10 @@ export interface Resource<T> {
   dispose(): void;
 }
 
+/**
+ * Tracks a source accessor and runs an abortable fetcher whenever it changes.
+ * Superseded and disposed requests cannot commit their results.
+ */
 export function resource<S, T>(
   source: () => S,
   fetcher: (source: S, context: ResourceContext) => T | PromiseLike<T>,

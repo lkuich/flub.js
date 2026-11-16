@@ -49,7 +49,9 @@
     "dev": "npm run build && vite",
     "examples:build": "npm run build && vite build",
     "build": "npm run build:runtime && npm run build --workspace @flub/static",
-    "build:runtime": "tsc -p tsconfig.build.json",
+    "build:runtime": "npm run build:runtime:types && npm run build:runtime:js",
+    "build:runtime:types": "tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build:runtime:js": "tsc -p tsconfig.build.json --declaration false --declarationMap false --removeComments true",
     "typecheck": "npm run build && tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -60,10 +62,13 @@
     "test:guide": "node tests/guide-smoke.mjs",
     "test:conformance": "node tests/conformance.mjs",
     "test:static-output": "node tests/static-output.mjs",
+    "agent:docs": "node scripts/generate-agent-docs.mjs",
+    "agent:docs:check": "node scripts/generate-agent-docs.mjs --check",
+    "eval:agents": "node evals/agent/run.mjs",
     "size": "size-limit",
     "package:smoke": "node --input-type=module --eval \"const [root, core, components, elements, staticRendering] = await Promise.all([import('flub.js'), import('flub.js/core'), import('flub.js/components'), import('flub.js/elements'), import('@flub/static')]); if (typeof root.signal !== 'function' || typeof core.mount !== 'function' || typeof core.enhance !== 'function' || typeof core.resource !== 'function' || typeof core.ErrorBoundary !== 'function' || typeof core.createContext !== 'function' || typeof core.Portal !== 'function' || typeof components.Grid !== 'function' || typeof components.ModalDialog !== 'function' || typeof elements.Article !== 'function' || typeof elements.Textarea !== 'function' || typeof staticRendering.renderToString !== 'function') process.exitCode = 1\"",
     "package:check": "publint && attw --pack --profile esm-only && publint packages/static && attw --pack packages/static --profile esm-only",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run test:guide && npm run test:conformance && npm run examples:build && npm run test:static-output && npm run package:smoke && npm run package:check && npm run size",
+    "check": "npm run agent:docs:check && npm run eval:agents && npm run typecheck && npm run lint && npm run format:check && npm test && npm run test:guide && npm run test:conformance && npm run examples:build && npm run test:static-output && npm run package:smoke && npm run package:check && npm run size",
     "prepack": "npm run build:runtime"
   },
   "devDependencies": {
@@ -85,10 +90,15 @@
   },
   "files": [
     "dist",
+    "src",
+    "docs/agent",
+    "skills/flub",
+    "AGENTS.md",
     "README.md",
     "LICENSE"
   ],
   "keywords": [
+    "agent-friendly",
     "dom",
     "framework",
     "reactive",

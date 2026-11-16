@@ -1,6 +1,7 @@
 import { element, type ElementProps } from "./dom.js";
 import { getDocument } from "./platform.js";
 
+/** A named, fully typed factory for one native HTML tag. */
 export type ElementFactory<K extends keyof HTMLElementTagNameMap> = (
   props?: ElementProps<HTMLElementTagNameMap[K]>,
 ) => HTMLElementTagNameMap[K];
@@ -134,6 +135,7 @@ export function H({ h = 1, ...props }: HProps): HTMLHeadingElement {
   return element(`h${h}`, props);
 }
 
+/** Creates a non-breaking-space text node. */
 export const Nbsp = (): Text => getDocument().createTextNode("\u00a0");
 
 /** Creates a namespace-correct SVG element without requiring named wrappers. */

@@ -1,10 +1,12 @@
 import { type Child, type ElementProps, type MaybeReactive } from "../dom.js";
 import { A, Button, Form } from "../elements.js";
 
+/** Native button props with flub child content. */
 export interface ButtonProps extends ElementProps<HTMLButtonElement> {
   readonly children?: Child;
 }
 
+/** Creates a native button that defaults to `type="button"`. */
 export function Btn({
   type = "button",
   ...props
@@ -12,19 +14,23 @@ export function Btn({
   return Button({ type, ...props });
 }
 
+/** Native anchor props with a required, optionally reactive href. */
 export interface LinkProps extends ElementProps<HTMLAnchorElement> {
   readonly children?: Child;
   readonly href: MaybeReactive<string>;
 }
 
+/** Creates a native link with a required destination. */
 export function Link(props: LinkProps): HTMLAnchorElement {
   return A(props);
 }
 
+/** Button props requiring an accessible label for icon-only content. */
 export interface IconButtonProps extends ButtonProps {
   readonly label: MaybeReactive<string>;
 }
 
+/** Creates a button whose accessible name comes from `label`. */
 export function IconButton({
   label,
   ...props
@@ -32,9 +38,11 @@ export function IconButton({
   return Btn({ ...props, "aria-label": label });
 }
 
+/** One named submitted value, preserving repeated field names. */
 export type FormValue = FormDataEntryValue | FormDataEntryValue[];
 export type FormValues = Record<string, FormValue>;
 
+/** Props for a form that parses native FormData on submission. */
 export interface ManagedFormProps extends Omit<
   ElementProps<HTMLFormElement>,
   "onSubmit"
@@ -59,6 +67,7 @@ function formValues(data: FormData): FormValues {
   return values;
 }
 
+/** Prevents navigation and supplies both object and native FormData values. */
 export function ManagedForm({
   fields,
   children,

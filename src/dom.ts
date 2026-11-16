@@ -15,12 +15,17 @@ import {
 } from "./platform.js";
 import { effect, untrack } from "./reactive.js";
 
+/** Scalar child values; booleans and nullish values render no text. */
 export type PrimitiveChild =
   string | number | bigint | boolean | null | undefined;
+/** Content accepted by flub DOM and component APIs. Functions create reactive regions. */
 export type Child = Node | PrimitiveChild | (() => Child) | Iterable<Child>;
+/** A callable value source tracked when read inside reactive work. */
 export type Readable<T> = () => T;
+/** Either a fixed value or a reactive value source. */
 export type MaybeReactive<T> = T | Readable<T>;
 
+/** Class binding input supporting strings, arrays, and conditional maps. */
 export type ClassValue =
   | string
   | number
@@ -30,6 +35,7 @@ export type ClassValue =
   | ClassValue[]
   | { readonly [className: string]: MaybeReactive<boolean> };
 
+/** Style binding input supporting CSS text or reactive property maps. */
 export type StyleValue =
   | string
   | null
@@ -40,6 +46,7 @@ export type StyleValue =
       >;
     };
 
+/** Event handler plus native `addEventListener` options. */
 export interface EventBinding {
   readonly handler: EventListenerOrEventListenerObject;
   readonly options?: boolean | AddEventListenerOptions;
@@ -89,15 +96,18 @@ type NativeEventProps<E extends Element> = {
   >;
 };
 
+/** Typed native element properties plus flub children, binding, event, and ref props. */
 export type ElementProps<E extends Element = Element> = BaseElementProps<E> &
   NativeElementProps<E> &
   NativeEventProps<E> & {
     readonly [property: string]: unknown;
   };
 
+/** A component factory that executes once and returns native-compatible child content. */
 export type Component<P = void> = [P] extends [void]
   ? () => Child
   : (props: P) => Child;
+/** A native DOM target that can own a mounted flub root. */
 export type MountTarget = Element | DocumentFragment;
 
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
@@ -168,6 +178,7 @@ function normalizeInto(parent: Node, child: Child): void {
   );
 }
 
+/** Normalizes any supported child value into a document fragment. */
 export function normalizeChild(child: Child): DocumentFragment {
   const fragment = getDocument().createDocumentFragment();
   normalizeInto(fragment, child);
@@ -557,6 +568,7 @@ function applyProps<E extends Element>(
   }
 }
 
+/** Creates a native HTML or SVG element and applies flub's typed bindings. */
 export function element<K extends keyof HTMLElementTagNameMap>(
   tagName: K,
   props?: ElementProps<HTMLElementTagNameMap[K]>,
@@ -580,8 +592,10 @@ export function element(
   return element;
 }
 
+/** Alias for `element`, retained as a concise dynamic element factory. */
 export const Frag = element;
 
+/** Executes a nested component in its own lifecycle and context owner. */
 export function component<P>(factory: Component<P>, props: P): Child;
 export function component(factory: Component<void>): Child;
 export function component<P>(factory: Component<P>, props?: P): Child {
@@ -602,6 +616,7 @@ export function component<P>(factory: Component<P>, props?: P): Child {
   }
 }
 
+/** Replaces a target's contents with an owned component root and returns cleanup. */
 export function mount<P>(
   container: MountTarget,
   factory: Component<P>,
@@ -696,6 +711,7 @@ export function enhance<T extends ParentNode>(
   };
 }
 
+/** Mounts already-constructed child content into a target. */
 export function App(
   container: MountTarget,
   props: { readonly children: Child },

@@ -6,6 +6,7 @@ import {
 } from "../dom.js";
 import { Code, Div, H, Pre, Span } from "../elements.js";
 
+/** Native tags supported by the polymorphic `Text` primitive. */
 export type TextTag =
   | "span"
   | "p"
@@ -20,20 +21,24 @@ export type TextTag =
   | "h5"
   | "h6";
 
+/** Polymorphic text props. */
 export interface TextProps extends ElementProps<HTMLElement> {
   readonly as?: TextTag;
   readonly children?: Child;
 }
 
+/** Creates semantic text using a selected native tag. */
 export function Text({ as = "p", ...props }: TextProps = {}): HTMLElement {
   return element(as, props);
 }
 
+/** Native heading props with a runtime-selectable level. */
 export interface HeadingProps extends ElementProps<HTMLHeadingElement> {
   readonly level?: 1 | 2 | 3 | 4 | 5 | 6;
   readonly children?: Child;
 }
 
+/** Creates a semantic heading at the selected level. */
 export function Heading({
   level = 2,
   ...props
@@ -69,10 +74,12 @@ export function VisuallyHidden({
   });
 }
 
+/** Props for an accessible horizontal or vertical separator. */
 export interface SeparatorProps extends ElementProps<HTMLDivElement> {
   readonly orientation?: "horizontal" | "vertical";
 }
 
+/** Creates an ARIA separator with explicit orientation. */
 export function Separator({
   orientation = "horizontal",
   ...props
@@ -84,6 +91,7 @@ export function Separator({
   });
 }
 
+/** Props for preformatted code with an optional language class. */
 export interface CodeBlockProps extends Omit<
   ElementProps<HTMLPreElement>,
   "children"
@@ -93,6 +101,7 @@ export interface CodeBlockProps extends Omit<
   readonly codeProps?: ElementProps<HTMLElement>;
 }
 
+/** Creates semantic `pre > code` content. */
 export function CodeBlock({
   code,
   language,

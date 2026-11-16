@@ -128,4 +128,12 @@ function Toolbar() {
     children: () => time().toLocaleTimeString(),
   });
 }`,
+  agentContext: `# AGENTS.md
+
+Read node_modules/flub.js/docs/agent/README.md.
+
+If an API is unclear, inspect the installed source in
+node_modules/flub.js/src/. Components run once; keep
+changing values reactive by passing accessors. Use Show
+for owned branches and keyed For for collections.`,
 } as const;

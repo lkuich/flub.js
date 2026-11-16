@@ -1,5 +1,7 @@
+/** Releases owned work. Cleanup functions are safe to call through their public owner API. */
 export type Cleanup = () => void;
 export type OwnerErrorHandler = (error: unknown, source: Owner) => void;
+/** Receives scheduled errors that did not reach an `ErrorBoundary`. */
 export type UnhandledErrorHandler = (error: unknown) => void;
 
 export interface Owner {
@@ -88,6 +90,7 @@ export function handleOwnerError(
   return false;
 }
 
+/** Replaces the host-level unhandled error hook and returns a restore function. */
 export function setUnhandledErrorHandler(
   handler: UnhandledErrorHandler,
 ): Cleanup {
@@ -114,6 +117,7 @@ export function addOwnerCleanup(
   return true;
 }
 
+/** Registers work to run before an effect reruns or its current owner disposes. */
 export function onCleanup(cleanup: Cleanup): void {
   if (!addOwnerCleanup(activeOwner, cleanup)) {
     throw new Error(
@@ -122,6 +126,7 @@ export function onCleanup(cleanup: Cleanup): void {
   }
 }
 
+/** Runs after the current component owner is inserted; the callback may return cleanup. */
 export function onMount(callback: () => void | Cleanup): void {
   const owner = activeOwner;
   if (!owner) {
@@ -195,6 +200,7 @@ export function disposeOwner(owner: Owner): void {
     throw new AggregateError(errors, "Multiple flub cleanups failed.");
 }
 
+/** Creates a standalone ownership scope and supplies its disposal function. */
 export function createRoot<T>(callback: (dispose: Cleanup) => T): T {
   const owner = createOwner();
   const dispose = (): void => disposeOwner(owner);

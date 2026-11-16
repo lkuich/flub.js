@@ -34,7 +34,8 @@ export const sections: readonly GuideSection[] = [
     hint: "Ownership",
   },
   { id: "lifecycle", number: "08", label: "Lifecycle", hint: "Cleanup" },
-  { id: "api", number: "09", label: "API index", hint: "Reference" },
+  { id: "agents", number: "09", label: "For agents", hint: "Context" },
+  { id: "api", number: "10", label: "API index", hint: "Reference" },
 ];
 
 export const apiGroups: readonly ApiGroup[] = [

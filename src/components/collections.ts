@@ -10,11 +10,13 @@ interface CollectionProps<T, K> {
   readonly fallback?: () => Child;
 }
 
+/** Props for a reactive keyed unordered list. */
 export interface ListProps<T, K>
   extends
     Omit<ElementProps<HTMLUListElement>, "children">,
     CollectionProps<T, K> {}
 
+/** Renders a keyed collection as a semantic unordered list. */
 export function List<T, K = T>({
   items,
   render,
@@ -38,11 +40,13 @@ export function List<T, K = T>({
   });
 }
 
+/** Props for a reactive keyed ordered list. */
 export interface OrderedListProps<T, K>
   extends
     Omit<ElementProps<HTMLOListElement>, "children">,
     CollectionProps<T, K> {}
 
+/** Renders a keyed collection as a semantic ordered list. */
 export function OrderedList<T, K = T>({
   items,
   render,
@@ -66,6 +70,7 @@ export function OrderedList<T, K = T>({
   });
 }
 
+/** Props for reactive term-and-description pairs. */
 export interface DescriptionListProps<T, K> extends Omit<
   ElementProps<HTMLDListElement>,
   "children"
@@ -77,6 +82,7 @@ export interface DescriptionListProps<T, K> extends Omit<
   readonly fallback?: () => Child;
 }
 
+/** Renders a keyed collection as a semantic description list. */
 export function DescriptionList<T, K = T>({
   items,
   term,
@@ -101,12 +107,14 @@ export function DescriptionList<T, K = T>({
   });
 }
 
+/** One link or current-page item in a breadcrumb trail. */
 export interface BreadcrumbItem {
   readonly label: Child;
   readonly href?: string;
   readonly current?: boolean;
 }
 
+/** Props for accessible breadcrumb navigation. */
 export interface BreadcrumbsProps extends Omit<
   ElementProps<HTMLElement>,
   "children"
@@ -116,6 +124,7 @@ export interface BreadcrumbsProps extends Omit<
   readonly separator?: Child;
 }
 
+/** Renders accessible breadcrumb navigation with a configurable separator. */
 export function Breadcrumbs({
   items,
   label = "Breadcrumb",

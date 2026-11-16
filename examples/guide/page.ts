@@ -1,6 +1,7 @@
 import { Btn, Div, ErrorBoundary, Main, Text, element, signal } from "flub.js";
 
 import { ApiSection } from "./sections/api.js";
+import { AgentsSection } from "./sections/agents.js";
 import { AsyncSection } from "./sections/async.js";
 import { ComponentsSection } from "./sections/components.js";
 import { ContextSection } from "./sections/context.js";
@@ -60,6 +61,7 @@ function PageShell() {
         AsyncSection(),
         ContextSection(),
         LifecycleSection(),
+        AgentsSection(),
         ApiSection(),
         Footer(),
       ],

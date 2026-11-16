@@ -3,11 +3,13 @@ import { dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ResolvedConfig, ViteDevServer } from "vite";
 
+/** Entry module and optional HTML outlet marker for one static page. */
 export interface StaticPageOptions {
   readonly entry: string;
   readonly outlet?: string;
 }
 
+/** Maps output HTML paths to flub static page entries. */
 export interface FlubStaticOptions {
   readonly pages: Readonly<Record<string, string | StaticPageOptions>>;
 }
@@ -68,6 +70,7 @@ async function renderEntry(
   };
 }
 
+/** Creates the Vite plugin that renders selected flub pages into their HTML. */
 export function flubStatic(options: FlubStaticOptions): Plugin {
   let config: ResolvedConfig;
   let pages = new Map<string, ResolvedPage>();

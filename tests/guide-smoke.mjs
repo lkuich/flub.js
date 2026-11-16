@@ -36,7 +36,7 @@ try {
   const staticPage = await browser.newPage({ javaScriptEnabled: false });
   await staticPage.goto(guideUrl, { waitUntil: "domcontentloaded" });
   assert.match(await staticPage.locator("h1").innerText(), /Reactive UI/);
-  assert.equal(await staticPage.locator("main > section").count(), 10);
+  assert.equal(await staticPage.locator("main > section").count(), 11);
   assert.match(
     await staticPage.locator("#dom").innerText(),
     /Start with static HTML/,
@@ -44,6 +44,14 @@ try {
   assert.equal(
     await staticPage.locator("[data-guide-search-panel]").isHidden(),
     true,
+  );
+  assert.equal(
+    await staticPage.locator('#agents a[href="/llms.txt"]').count(),
+    1,
+  );
+  assert.equal(
+    await staticPage.locator('#agents a[href="/llms-full.txt"]').count(),
+    1,
   );
   await staticPage.close();
 
@@ -56,7 +64,7 @@ try {
   await page.goto(guideUrl, { waitUntil: "domcontentloaded" });
   await page.locator("h1").waitFor();
   assert.match(await page.locator("h1").first().innerText(), /Reactive UI/);
-  assert.equal(await page.locator("main > section").count(), 10);
+  assert.equal(await page.locator("main > section").count(), 11);
   assert.ok(
     (await page.locator(".code-block .token--keyword").count()) > 0,
     "code examples should highlight JavaScript keywords",

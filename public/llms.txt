@@ -1,0 +1,19 @@
+# flub.js
+
+> A tiny TypeScript-first, fine-grained DOM framework with no virtual DOM. The
+> complete runtime source is published so coding agents can inspect the exact
+> installed implementation.
+
+## Agent documentation
+
+- [Agent context and source reading order](https://flub.lkuich.com/agent/README.md): Agent context and source reading order.
+- [Runtime mental model](https://flub.lkuich.com/agent/mental-model.md): Runtime mental model.
+- [Common application recipes](https://flub.lkuich.com/agent/recipes.md): Common application recipes.
+- [Elements and component catalog](https://flub.lkuich.com/agent/components.md): Elements and component catalog.
+- [Opt-in static rendering](https://flub.lkuich.com/agent/static-rendering.md): Opt-in static rendering.
+- [Testing and debugging](https://flub.lkuich.com/agent/testing.md): Testing and debugging.
+- [React-to-flub translation](https://flub.lkuich.com/agent/react-to-flub.md): React-to-flub translation.
+- [Reusable project instructions](https://flub.lkuich.com/agent/project-AGENTS.md): Reusable project instructions.
+- [Complete agent context](https://flub.lkuich.com/llms-full.txt): All agent documents in one file.
+- [Exact TypeScript source](https://github.com/lkuich/flub.js/tree/master/src): The runtime implementation shipped in the package and embedded in the complete context.
+- [Source repository](https://github.com/lkuich/flub.js): Runtime source, tests, and examples.

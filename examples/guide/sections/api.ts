@@ -5,7 +5,7 @@ import { Section } from "../ui.js";
 export function ApiSection() {
   return Section({
     id: "api",
-    number: "09",
+    number: "10",
     eyebrow: "Public surface",
     title: "API reference.",
     intro: "Core primitives for state, rendering, async work, and lifecycle.",

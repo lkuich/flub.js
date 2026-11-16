@@ -1,0 +1,3911 @@
+# flub.js complete agent context
+
+---
+
+Source: docs/agent/README.md
+
+# flub.js agent context
+
+This directory is the compact, versioned context pack for coding agents. It
+ships with the npm package. Prefer these files and the package's own TypeScript
+source over general framework knowledge.
+
+## Route the task
+
+- Building or changing an app: read `mental-model.md` and `recipes.md`.
+- Choosing native elements or reusable components: read `components.md`.
+- Adding static output: read `static-rendering.md`.
+- Testing or debugging: read `testing.md`.
+- Translating React-shaped code: read `react-to-flub.md`.
+- Contributing to flub itself: also read the repository `AGENTS.md` and
+  `docs/DESIGN.md`.
+
+## Read the runtime in dependency order
+
+If behavior is uncertain, inspect the implementation instead of inferring it.
+The complete client runtime is intentionally small enough to fit in a modern
+LLM context window. Read these files in order:
+
+1. `src/owner.ts` — ownership, lifecycle, cleanup, errors
+2. `src/context.ts` — owner-scoped context
+3. `src/reactive.ts` — signals, computed values, effects, batching
+4. `src/resource.ts` — abortable async state
+5. `src/platform.ts` — browser/static platform boundary
+6. `src/dom.ts` — native elements, bindings, mounting, enhancement
+7. `src/control-flow.ts` — `Show`, `For`, portals, error boundaries
+8. `src/elements.ts` — typed native element factories
+9. `src/components/` — optional reusable primitives
+
+Static rendering lives in `packages/static/src/`. Public entry points are
+assembled in `src/core.ts`, `src/elements.ts`, and `src/components.ts`.
+
+## Package entry points
+
+```ts
+import { signal, mount, Div } from "flub.js";
+import { effect, Show, For } from "flub.js/core";
+import { Button, Svg } from "flub.js/elements";
+import { Grid, Field, ModalDialog } from "flub.js/components";
+import { renderToString } from "@flub/static";
+import { flubStatic } from "@flub/static/vite";
+```
+
+Use `flub.js` for normal applications. Narrow entry points make intent and
+bundle boundaries obvious.
+
+
+---
+
+Source: docs/agent/mental-model.md
+
+# Mental model
+
+flub is a TypeScript-first, fine-grained DOM framework. It creates native nodes
+once, then updates only the properties or structural regions that read changed
+signals. There is no virtual DOM, render loop, hook order, or JSX transform.
+
+## Components run once
+
+A component is a function returning a `Child`. Mount a root with `mount()` and
+invoke nested components with `component()`:
+
+```ts
+import { Button, Div, mount, signal } from "flub.js";
+
+function Counter() {
+  const count = signal(0);
+  return Div({
+    children: [
+      Button({ onClick: () => count.update((n) => n + 1), text: "+" }),
+      () => `Count: ${count()}`,
+    ],
+  });
+}
+
+mount(document.querySelector("#app")!, Counter);
+```
+
+`component(Child, props)` creates an ownership boundary for a nested component.
+Calling `Child(props)` directly is only appropriate for a plain helper whose
+lifecycle should belong to its caller.
+
+## Values versus accessors
+
+A plain value is applied once. A function in a DOM value position is an
+accessor: flub tracks the signals it reads and updates that binding.
+
+```ts
+Input({ value: name, disabled: () => saving() });
+P({ text: () => `Hello ${name()}` });
+Div({ class: { selected: () => selected() } });
+```
+
+Event properties are the exception: `onClick`, `onclick`, and `on:event-name`
+receive handlers. Do not call a signal while constructing props when the value
+must stay reactive; pass the accessor or wrap the expression in a function.
+
+## Reactive state
+
+- `signal(value)` is callable and exposes `.set()`, `.update()`, and `.peek()`.
+- `computed(fn)` is lazy and cached; it exposes a read accessor and `.peek()`.
+- `effect(fn)` runs immediately, tracks reads, and reruns in a microtask.
+- `batch(fn)` groups writes into one flush.
+- `untrack(fn)` reads without subscribing.
+- `nextTick()` waits for queued effects, which is useful in tests.
+
+Effects are for external work. Prefer reactive DOM bindings for DOM updates.
+An effect's `onCleanup()` callbacks run before its next execution and on final
+disposal.
+
+## Ownership and cleanup
+
+`mount`, `component`, `createRoot`, structural control flow, and each effect
+create owners. Owners form a tree. Disposing a parent disposes children and
+runs cleanups in reverse order. `onMount()` runs after insertion; it may return
+a cleanup. Event listeners and ref cleanups are automatically owned.
+
+Always retain and call the cleanup returned by `mount()` or `enhance()` when a
+root is removed.
+
+## Structural updates
+
+Use `Show()` when a branch should be constructed and disposed as its condition
+changes. Use `For()` for collections; its key preserves nodes, focus, and item
+owners across reordering. A reactive child `() => Child` is suitable for small
+content regions, but it replaces the region whenever its value changes.
+
+## Errors and async work
+
+`ErrorBoundary()` catches errors from its owned subtree, including later effect
+and resource failures. `resource(source, fetcher)` aborts the previous request
+when its source changes and exposes `value`, `loading`, and `error` accessors.
+Reading `resource.value()` throws a current failure so a boundary can render it.
+
+
+---
+
+Source: docs/agent/recipes.md
+
+# App recipes
+
+These examples use named element factories. They preserve native element prop
+types without a custom generic wrapper.
+
+## Conditional content
+
+```ts
+import { Button, P, Show, signal } from "flub.js";
+
+const open = signal(false);
+const view = [
+  Button({ text: "Toggle", onClick: () => open.update((value) => !value) }),
+  Show(open, () => P({ text: "Visible" })),
+];
+```
+
+## Keyed list
+
+```ts
+import { For, Li, Ul, signal } from "flub.js";
+
+type Todo = { id: string; title: string };
+const todos = signal<Todo[]>([]);
+
+const list = Ul({
+  children: For(todos, (todo) => Li({ text: () => todo().title }), {
+    key: (todo) => todo.id,
+    fallback: () => Li({ text: "No todos" }),
+  }),
+});
+```
+
+`item` and `index` passed to `For` are accessors. Read them inside reactive
+bindings so reused rows receive new data after an update.
+
+## Controlled input
+
+```ts
+import { Input, signal } from "flub.js";
+
+const name = signal("");
+const input = Input({
+  value: name,
+  onInput: (event) => name.set(event.currentTarget.value),
+});
+```
+
+## Async resource
+
+```ts
+import { P, Show, resource, signal } from "flub.js";
+
+const userId = signal("ada");
+const user = resource(userId, async (id, { signal }) => {
+  const response = await fetch(`/api/users/${id}`, { signal });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()) as { name: string };
+});
+
+const profile = Show(
+  user.loading,
+  () => P({ text: "Loading…" }),
+  () => P({ text: () => user.value()?.name ?? "Not found" }),
+);
+```
+
+## Context
+
+```ts
+import { P, component, createContext, provide, useContext } from "flub.js";
+
+const Locale = createContext("en");
+const Greeting = () => P({ text: `Locale: ${useContext(Locale)}` });
+const app = () => provide(Locale, "fr", () => component(Greeting));
+```
+
+## Lifecycle and third-party code
+
+```ts
+import { Div, onMount } from "flub.js";
+
+function Chart() {
+  const host = Div();
+  onMount(() => {
+    const chart = createChart(host);
+    return () => chart.destroy();
+  });
+  return host;
+}
+```
+
+Prefer a `ref` when setup belongs directly to one element. A ref may also
+return a cleanup.
+
+
+---
+
+Source: docs/agent/components.md
+
+# Elements and components
+
+Use the lowest-level primitive that expresses the job. Named element factories
+are the default; the component library adds small accessible patterns without
+styles or application policy.
+
+## Native elements
+
+`flub.js/elements` exports a typed factory for each HTML tag: `Div`, `Button`,
+`Input`, `Label`, `Article`, and so on. Each accepts native properties plus
+`children`, `text`, `class`, `style`, and `ref`.
+
+```ts
+import { Button, Svg } from "flub.js/elements";
+
+const save = Button({ type: "button", text: "Save", onClick: submit });
+const icon = Svg("svg", {
+  viewBox: "0 0 16 16",
+  children: Svg("path", { d: "M2 8h12" }),
+});
+```
+
+Use `element(tag, props)` for a dynamic tag or custom element. Use
+`createElementFactory(tag)` to create a named project factory; generic wrappers
+are unnecessary because its return type preserves the tag's native prop type.
+
+## Component catalog
+
+Import optional primitives from `flub.js/components`:
+
+- Layout: `Box`, `Flex`, `Row`, `Column`, `Grid`, `Cluster`, `Center`,
+  `Container`, `Spacer`, `AspectRatio`.
+- Typography: `Text`, `Heading`, `VisuallyHidden`, `Separator`, `CodeBlock`.
+- Forms: `Btn`, `Link`, `IconButton`, `ManagedForm`.
+- Fields: `Field`, typed input variants, `TextareaInput`, `SelectInput`,
+  `Checkbox`, `Radio`, `Switch`.
+- Collections: `List`, `OrderedList`, `DescriptionList`, `Breadcrumbs`.
+- Disclosure: `Disclosure`, `Alert`, `Status`, `ModalDialog`.
+
+These functions return native DOM and forward remaining element props. Style
+them with classes, CSS variables, or the native `style` prop. Read their
+TypeScript interfaces in `src/components/` for the exact contract installed in
+the project.
+
+```ts
+import { Column, TextInput } from "flub.js/components";
+
+const form = Column({
+  gap: "0.75rem",
+  children: TextInput({
+    label: "Email",
+    hint: "Used for account notices.",
+    name: "email",
+    required: true,
+  }),
+});
+```
+
+Do not add a library component for a single local composition. Promote a
+component when its semantics, accessibility behavior, and API recur.
+
+
+---
+
+Source: docs/agent/static-rendering.md
+
+# Opt-in static rendering
+
+Static rendering is an additive build mode. A normal flub app still mounts and
+updates native DOM exactly as before. Install `@flub/static` only for routes
+that should emit initial HTML during the Vite build.
+
+## Vite setup
+
+```ts
+// vite.config.ts
+import { defineConfig } from "vite";
+import { flubStatic } from "@flub/static/vite";
+
+export default defineConfig({
+  plugins: [flubStatic({ pages: { "index.html": "./src/page.ts" } })],
+});
+```
+
+Place `<!--flub-static-->` in the HTML body. The page entry exports a default
+function returning a flub `Child`:
+
+```ts
+// src/page.ts
+import { H1, Main, P } from "flub.js";
+
+export default () =>
+  Main({ children: [H1({ text: "Notes" }), P({ text: "Fast by default." })] });
+```
+
+The static renderer executes components once and serializes their initial DOM.
+Effects, event binding, refs, and mount callbacks do not run on the server.
+Reactive bindings read their current value once. `Show` and `For` render their
+current branch/items.
+
+## Add behavior without changing markup
+
+Use `enhance()` in a browser entry to attach owned listeners or effects to
+specific existing nodes:
+
+```ts
+import { enhance } from "flub.js";
+
+const dispose = enhance(document, (root) => {
+  const button = root.querySelector<HTMLButtonElement>("[data-menu]");
+  const menu = root.querySelector<HTMLElement>("#menu");
+  if (!button || !menu) return;
+
+  const toggle = () => (menu.hidden = !menu.hidden);
+  button.addEventListener("click", toggle);
+  return () => button.removeEventListener("click", toggle);
+});
+```
+
+This is enhancement, not tree hydration. It leaves server-rendered nodes in
+place and owns only the behavior created inside setup. Mount a separate dynamic
+island when a region needs full client-side rendering.
+
+For direct rendering in Node, import `renderToString` from `@flub/static`.
+Inspect `packages/static/src/` for the installed version's exact serializer and
+Vite plugin behavior.
+
+
+---
+
+Source: docs/agent/testing.md
+
+# Testing and debugging
+
+Test DOM behavior in a real browser. flub uses Vitest browser mode with
+Playwright for bindings, events, focus, ownership, and structural updates. Use
+unit tests for signal graph behavior that does not require DOM.
+
+## Reliable reactive tests
+
+Effects run immediately, then batch subsequent reruns into a microtask. After a
+signal write, await `nextTick()` before asserting effect-driven work:
+
+```ts
+const count = signal(0);
+let observed = -1;
+effect(() => (observed = count()));
+
+count.set(2);
+await nextTick();
+expect(observed).toBe(2);
+```
+
+DOM property bindings also use effects, so await a tick after writes unless the
+API explicitly updates synchronously.
+
+## Verify lifecycle behavior
+
+For components that allocate external work, assert both rerun cleanup and root
+disposal. Keep the function returned by `mount()`:
+
+```ts
+const dispose = mount(host, App);
+// interact and assert
+dispose();
+// assert listeners/subscriptions were removed
+```
+
+For `For`, test insertion, deletion, and reordering with stable keys. Verify
+node identity or focus when that is the reason for keyed rendering. For
+`resource`, test stale-result suppression and `AbortSignal` cancellation.
+
+## Repository checks
+
+- `npm run test:unit`
+- `npm run test:browser`
+- `npm run test:static-output`
+- `npm run test:conformance`
+- `npm run check` before handing off a framework change
+
+When behavior remains surprising, read the relevant runtime source listed in
+`docs/agent/README.md`. A minimized reproduction should generally fit in one
+component and one focused test.
+
+
+---
+
+Source: docs/agent/react-to-flub.md
+
+# Translating React-shaped code
+
+Translate intent, not syntax. flub does not rerun components, diff trees, or
+implement hooks.
+
+| React idea            | flub equivalent                                |
+| --------------------- | ---------------------------------------------- |
+| `useState`            | `signal` in the component body                 |
+| `useMemo`             | `computed`                                     |
+| `useEffect`           | `effect`, `onMount`, and `onCleanup`           |
+| conditional JSX       | `Show` for an owned branch                     |
+| array `.map()` JSX    | keyed `For`                                    |
+| Context provider/hook | `provide` / `useContext`                       |
+| error boundary class  | `ErrorBoundary`                                |
+| portal                | `Portal`                                       |
+| ref callback          | `ref` prop, which may return cleanup           |
+| SSR hydration         | static HTML plus `enhance`, or mounted islands |
+
+## Common mistakes
+
+Do not put signals in module scope unless the state is intentionally shared.
+Component bodies run once, so local signals naturally persist for that
+component instance.
+
+Do not write `text: count()` when the text should update. Write `text: count`
+or `text: () => format(count())`.
+
+Do not return a whole new subtree from a reactive child for a keyed collection.
+Use `For` so rows keep their native nodes and owners.
+
+Do not call nested stateful components as ordinary functions. Use
+`component(Child, props)` to establish cleanup, context, and error ownership.
+
+Do not add manual dependency arrays. Dependencies are the signals actually read
+during `computed` or `effect` execution.
+
+
+---
+
+Source: docs/agent/project-AGENTS.md
+
+# flub application instructions
+
+Use the installed `flub.js` package as the source of truth. Read
+`node_modules/flub.js/docs/agent/README.md`, then its task-specific document.
+If an API remains uncertain, inspect the runtime source in the order listed
+there; `node_modules/flub.js/src/` is published for this purpose.
+
+- Build native DOM with named factories from `flub.js/elements`.
+- Components run once; invoke nested components with `component()`.
+- Keep changing values reactive by passing accessors, not accessor results.
+- Use `Show` for owned conditional branches and keyed `For` for lists.
+- Tie external work to `onMount`, `onCleanup`, a ref cleanup, or an effect.
+- Retain and call the cleanup returned by each `mount()` or `enhance()`.
+- Do not introduce JSX, a virtual DOM, or React conventions without an explicit
+  project decision.
+
+Before handing off a change, run the project's typecheck and relevant browser
+tests. Add focused tests for cleanup, keyed identity, and async cancellation
+when those behaviors are involved.
+
+
+# Exact TypeScript source
+
+---
+
+Source: src/owner.ts
+
+```ts
+/** Releases owned work. Cleanup functions are safe to call through their public owner API. */
+export type Cleanup = () => void;
+export type OwnerErrorHandler = (error: unknown, source: Owner) => void;
+/** Receives scheduled errors that did not reach an `ErrorBoundary`. */
+export type UnhandledErrorHandler = (error: unknown) => void;
+
+export interface Owner {
+  readonly parent: Owner | null;
+  readonly children: Set<Owner>;
+  readonly cleanups: Cleanup[];
+  readonly mounts: Array<() => void | Cleanup>;
+  readonly contexts: Map<symbol, unknown>;
+  errorHandler: OwnerErrorHandler | null;
+  disposed: boolean;
+  mounted: boolean;
+}
+
+let activeOwner: Owner | null = null;
+let unhandledErrorHandler: UnhandledErrorHandler = (error) => {
+  queueMicrotask(() => {
+    throw error;
+  });
+};
+
+export function getOwner(): Owner | null {
+  return activeOwner;
+}
+
+export function createOwner(parent: Owner | null = activeOwner): Owner {
+  const owner: Owner = {
+    parent,
+    children: new Set(),
+    cleanups: [],
+    mounts: [],
+    contexts: new Map(),
+    errorHandler: null,
+    disposed: false,
+    mounted: false,
+  };
+
+  parent?.children.add(owner);
+  return owner;
+}
+
+export function runWithOwner<T>(owner: Owner, callback: () => T): T {
+  if (owner.disposed) {
+    throw new Error("Cannot run work in a disposed flub owner.");
+  }
+
+  const previousOwner = activeOwner;
+  activeOwner = owner;
+
+  try {
+    return callback();
+  } finally {
+    activeOwner = previousOwner;
+  }
+}
+
+export function handleOwnerError(
+  source: Owner,
+  error: unknown,
+  reportUnhandled = true,
+): boolean {
+  let owner: Owner | null = source;
+  let currentError = error;
+
+  while (owner) {
+    const handler = owner.errorHandler;
+    if (handler && !owner.disposed) {
+      try {
+        handler(currentError, source);
+        return true;
+      } catch (handlerError) {
+        currentError = handlerError;
+      }
+    }
+    owner = owner.parent;
+  }
+
+  if (!reportUnhandled) throw currentError;
+
+  try {
+    unhandledErrorHandler(currentError);
+  } catch (handlerError) {
+    queueMicrotask(() => {
+      throw handlerError;
+    });
+  }
+  return false;
+}
+
+/** Replaces the host-level unhandled error hook and returns a restore function. */
+export function setUnhandledErrorHandler(
+  handler: UnhandledErrorHandler,
+): Cleanup {
+  const previousHandler = unhandledErrorHandler;
+  unhandledErrorHandler = handler;
+  return () => {
+    if (unhandledErrorHandler === handler)
+      unhandledErrorHandler = previousHandler;
+  };
+}
+
+export function addOwnerCleanup(
+  owner: Owner | null,
+  cleanup: Cleanup,
+): boolean {
+  if (!owner) return false;
+
+  if (owner.disposed) {
+    cleanup();
+  } else {
+    owner.cleanups.push(cleanup);
+  }
+
+  return true;
+}
+
+/** Registers work to run before an effect reruns or its current owner disposes. */
+export function onCleanup(cleanup: Cleanup): void {
+  if (!addOwnerCleanup(activeOwner, cleanup)) {
+    throw new Error(
+      "onCleanup() must be called inside mount(), component(), createRoot(), or effect().",
+    );
+  }
+}
+
+/** Runs after the current component owner is inserted; the callback may return cleanup. */
+export function onMount(callback: () => void | Cleanup): void {
+  const owner = activeOwner;
+  if (!owner) {
+    throw new Error(
+      "onMount() must be called inside mount(), component(), or createRoot().",
+    );
+  }
+
+  if (owner.disposed) return;
+
+  if (owner.mounted) {
+    queueMicrotask(() => {
+      if (owner.disposed) return;
+      try {
+        const cleanup = runWithOwner(owner, callback);
+        if (typeof cleanup === "function") addOwnerCleanup(owner, cleanup);
+      } catch (error) {
+        handleOwnerError(owner, error);
+      }
+    });
+  } else {
+    owner.mounts.push(callback);
+  }
+}
+
+export function flushMounts(owner: Owner): void {
+  if (owner.disposed || owner.mounted) return;
+
+  for (const child of owner.children) flushMounts(child);
+
+  owner.mounted = true;
+  const callbacks = owner.mounts.splice(0);
+  for (const callback of callbacks) {
+    if (owner.disposed) return;
+    try {
+      const cleanup = runWithOwner(owner, callback);
+      if (typeof cleanup === "function") addOwnerCleanup(owner, cleanup);
+    } catch (error) {
+      handleOwnerError(owner, error, false);
+      return;
+    }
+  }
+}
+
+export function disposeOwner(owner: Owner): void {
+  if (owner.disposed) return;
+  owner.disposed = true;
+  const errors: unknown[] = [];
+
+  for (const child of [...owner.children].reverse()) {
+    try {
+      disposeOwner(child);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  owner.children.clear();
+
+  for (const cleanup of owner.cleanups.splice(0).reverse()) {
+    try {
+      cleanup();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  owner.mounts.length = 0;
+  owner.parent?.children.delete(owner);
+
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1)
+    throw new AggregateError(errors, "Multiple flub cleanups failed.");
+}
+
+/** Creates a standalone ownership scope and supplies its disposal function. */
+export function createRoot<T>(callback: (dispose: Cleanup) => T): T {
+  const owner = createOwner();
+  const dispose = (): void => disposeOwner(owner);
+
+  try {
+    return runWithOwner(owner, () => callback(dispose));
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}
+```
+
+
+---
+
+Source: src/context.ts
+
+```ts
+import { createOwner, disposeOwner, getOwner, runWithOwner } from "./owner.js";
+
+const NO_DEFAULT = Symbol("flub-context-no-default");
+
+/** An owner-tree context token created by `createContext()`. */
+export interface Context<T> {
+  readonly id: symbol;
+  readonly defaultValue: T | typeof NO_DEFAULT;
+}
+
+/** Creates a typed context token with an optional fallback value. */
+export function createContext<T = undefined>(): Context<T | undefined>;
+export function createContext<T>(defaultValue: T): Context<T>;
+export function createContext<T>(defaultValue?: T): Context<T | undefined> {
+  return {
+    id: Symbol("flub-context"),
+    defaultValue:
+      arguments.length === 0 ? NO_DEFAULT : (defaultValue as T | undefined),
+  };
+}
+
+/** Runs children under a new owner that provides a context value. */
+export function provide<T, R>(
+  context: Context<T>,
+  value: T,
+  children: () => R,
+): R {
+  const parent = getOwner();
+  if (!parent) {
+    throw new Error(
+      "provide() must be called inside mount(), component(), or createRoot().",
+    );
+  }
+
+  const owner = createOwner(parent);
+  owner.contexts.set(context.id, value);
+
+  try {
+    return runWithOwner(owner, children);
+  } catch (error) {
+    disposeOwner(owner);
+    throw error;
+  }
+}
+
+/** Reads the nearest value for a context from the active owner tree. */
+export function useContext<T>(context: Context<T>): T {
+  let owner = getOwner();
+  if (!owner) {
+    throw new Error(
+      "useContext() must be called inside mount(), component(), createRoot(), or effect().",
+    );
+  }
+
+  while (owner) {
+    if (owner.contexts.has(context.id))
+      return owner.contexts.get(context.id) as T;
+    owner = owner.parent;
+  }
+
+  return (
+    context.defaultValue === NO_DEFAULT ? undefined : context.defaultValue
+  ) as T;
+}
+```
+
+
+---
+
+Source: src/reactive.ts
+
+```ts
+import {
+  addOwnerCleanup,
+  createOwner,
+  disposeOwner,
+  getOwner,
+  handleOwnerError,
+  runWithOwner,
+  type Cleanup,
+  type Owner,
+} from "./owner.js";
+import { isStaticRendering } from "./platform.js";
+
+interface Dependency {
+  readonly observers: Set<Computation>;
+}
+
+interface Computation {
+  readonly dependencies: Set<Dependency>;
+  disposed: boolean;
+  notify(): void;
+}
+
+interface EffectComputation extends Computation {
+  readonly owner: Owner;
+  readonly callback: () => void;
+  runOwner: Owner | null;
+}
+
+/** A tracked value reader. Use `peek()` to read without subscribing. */
+export interface Accessor<T> {
+  (): T;
+  peek(): T;
+}
+
+/** A writable accessor with direct and functional update methods. */
+export interface Signal<T> extends Accessor<T> {
+  set(value: T): T;
+  update(updater: (value: T) => T): T;
+}
+
+let activeComputation: Computation | null = null;
+let batchDepth = 0;
+let flushScheduled = false;
+let flushing = false;
+const effectQueue = new Set<EffectComputation>();
+
+function track(dependency: Dependency): void {
+  if (!activeComputation || activeComputation.disposed) return;
+  dependency.observers.add(activeComputation);
+  activeComputation.dependencies.add(dependency);
+}
+
+function clearDependencies(computation: Computation): void {
+  for (const dependency of computation.dependencies)
+    dependency.observers.delete(computation);
+  computation.dependencies.clear();
+}
+
+function notify(dependency: Dependency): void {
+  for (const observer of [...dependency.observers]) observer.notify();
+}
+
+function scheduleFlush(): void {
+  if (batchDepth > 0 || flushScheduled || flushing || effectQueue.size === 0)
+    return;
+  flushScheduled = true;
+  queueMicrotask(flushEffects);
+}
+
+function executeEffect(effect: EffectComputation): void {
+  if (effect.disposed || effect.owner.disposed) return;
+
+  if (effect.runOwner) disposeOwner(effect.runOwner);
+  clearDependencies(effect);
+  effect.runOwner = createOwner(effect.owner);
+
+  const previousComputation = activeComputation;
+  activeComputation = effect;
+
+  try {
+    runWithOwner(effect.runOwner, effect.callback);
+  } finally {
+    activeComputation = previousComputation;
+  }
+}
+
+/** Immediately runs all queued effects. Most application code should use `nextTick()`. */
+export function flushEffects(): void {
+  if (flushing) return;
+
+  flushScheduled = false;
+  flushing = true;
+  const executions = new Map<EffectComputation, number>();
+
+  try {
+    while (effectQueue.size > 0) {
+      const queued = [...effectQueue];
+      effectQueue.clear();
+
+      for (const effect of queued) {
+        const count = (executions.get(effect) ?? 0) + 1;
+        executions.set(effect, count);
+        if (count > 100) {
+          try {
+            disposeOwner(effect.owner);
+          } catch (error) {
+            handleOwnerError(effect.owner.parent ?? effect.owner, error);
+          }
+          handleOwnerError(
+            effect.owner.parent ?? effect.owner,
+            new Error("A flub effect exceeded 100 executions in one flush."),
+          );
+          continue;
+        }
+
+        try {
+          executeEffect(effect);
+        } catch (error) {
+          handleOwnerError(effect.owner, error);
+        }
+      }
+    }
+  } finally {
+    flushing = false;
+    if (effectQueue.size > 0) scheduleFlush();
+  }
+}
+
+/** Creates fine-grained writable state using `Object.is` change detection. */
+export function signal<T>(initialValue: T): Signal<T> {
+  let value = initialValue;
+  const dependency: Dependency = { observers: new Set() };
+
+  const read = (() => {
+    track(dependency);
+    return value;
+  }) as Signal<T>;
+
+  read.peek = () => value;
+  read.set = (nextValue: T) => {
+    if (Object.is(value, nextValue)) return value;
+    value = nextValue;
+    notify(dependency);
+    scheduleFlush();
+    return value;
+  };
+  read.update = (updater: (currentValue: T) => T) => read.set(updater(value));
+
+  return read;
+}
+
+/** Runs owned side-effect work now and again when its signal dependencies change. */
+export function effect(callback: () => void): Cleanup {
+  if (isStaticRendering()) return () => undefined;
+
+  const owner = createOwner(getOwner());
+  const computation: EffectComputation = {
+    owner,
+    callback,
+    runOwner: null,
+    dependencies: new Set(),
+    disposed: false,
+    notify() {
+      if (this.disposed || this.owner.disposed) return;
+      effectQueue.add(this);
+      scheduleFlush();
+    },
+  };
+
+  addOwnerCleanup(owner, () => {
+    computation.disposed = true;
+    effectQueue.delete(computation);
+    clearDependencies(computation);
+    computation.runOwner = null;
+  });
+
+  try {
+    executeEffect(computation);
+  } catch (error) {
+    disposeOwner(owner);
+    throw error;
+  }
+
+  return () => disposeOwner(owner);
+}
+
+/** Creates a lazy, cached accessor derived from other reactive values. */
+export function computed<T>(calculate: () => T): Accessor<T> {
+  const owner = createOwner(getOwner());
+  const output: Dependency = { observers: new Set() };
+  let value: T;
+  let dirty = true;
+  let evaluating = false;
+
+  const computation: Computation = {
+    dependencies: new Set(),
+    disposed: false,
+    notify() {
+      if (this.disposed || dirty) return;
+      dirty = true;
+      notify(output);
+      scheduleFlush();
+    },
+  };
+
+  addOwnerCleanup(owner, () => {
+    computation.disposed = true;
+    clearDependencies(computation);
+    output.observers.clear();
+  });
+
+  const evaluate = (): T => {
+    if (!dirty) return value;
+    if (evaluating)
+      throw new Error("A flub computed value cannot depend on itself.");
+
+    clearDependencies(computation);
+    const previousComputation = activeComputation;
+    activeComputation = computation;
+    evaluating = true;
+
+    try {
+      value = runWithOwner(owner, calculate);
+      dirty = false;
+      return value;
+    } finally {
+      evaluating = false;
+      activeComputation = previousComputation;
+    }
+  };
+
+  const read = (() => {
+    track(output);
+    return evaluate();
+  }) as Accessor<T>;
+  read.peek = () => untrack(evaluate);
+  return read;
+}
+
+/** Defers effect flushing until a group of signal writes completes. */
+export function batch<T>(callback: () => T): T {
+  batchDepth += 1;
+  try {
+    return callback();
+  } finally {
+    batchDepth -= 1;
+    if (batchDepth === 0) scheduleFlush();
+  }
+}
+
+/** Executes a callback without recording reactive dependencies. */
+export function untrack<T>(callback: () => T): T {
+  const previousComputation = activeComputation;
+  activeComputation = null;
+  try {
+    return callback();
+  } finally {
+    activeComputation = previousComputation;
+  }
+}
+
+/** Resolves after effects queued in the current turn have flushed. */
+export function nextTick(): Promise<void> {
+  return Promise.resolve().then(() => {
+    if (effectQueue.size > 0) flushEffects();
+  });
+}
+```
+
+
+---
+
+Source: src/resource.ts
+
+```ts
+import { effect, signal, type Accessor } from "./reactive.js";
+import { onCleanup } from "./owner.js";
+
+/** Per-request context supplied to a resource fetcher. */
+export interface ResourceContext {
+  readonly signal: AbortSignal;
+}
+
+/** Initial resource configuration. */
+export interface ResourceOptions<T> {
+  readonly initialValue?: T;
+}
+
+/** Reactive state and controls for latest-request-wins asynchronous work. */
+export interface Resource<T> {
+  readonly value: Accessor<T | undefined>;
+  readonly loading: Accessor<boolean>;
+  readonly error: Accessor<unknown | undefined>;
+  refetch(): void;
+  mutate(value: T | undefined): void;
+  dispose(): void;
+}
+
+/**
+ * Tracks a source accessor and runs an abortable fetcher whenever it changes.
+ * Superseded and disposed requests cannot commit their results.
+ */
+export function resource<S, T>(
+  source: () => S,
+  fetcher: (source: S, context: ResourceContext) => T | PromiseLike<T>,
+  options: ResourceOptions<T> = {},
+): Resource<T> {
+  const currentValue = signal<T | undefined>(options.initialValue);
+  const currentError = signal<unknown | undefined>(undefined);
+  const hasError = signal(false);
+  const loading = signal(false);
+  const refetchVersion = signal(0);
+  let requestVersion = 0;
+
+  const dispose = effect(() => {
+    const sourceValue = source();
+    refetchVersion();
+    const version = ++requestVersion;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+
+    loading.set(true);
+    hasError.set(false);
+    currentError.set(undefined);
+
+    Promise.resolve()
+      .then(() => fetcher(sourceValue, { signal: controller.signal }))
+      .then(
+        (value) => {
+          if (controller.signal.aborted || version !== requestVersion) return;
+          currentValue.set(value);
+          loading.set(false);
+        },
+        (error: unknown) => {
+          if (controller.signal.aborted || version !== requestVersion) return;
+          currentError.set(error);
+          hasError.set(true);
+          loading.set(false);
+        },
+      );
+  });
+
+  const value = (() => {
+    const failed = hasError();
+    const error = currentError();
+    if (failed) throw error;
+    return currentValue();
+  }) as Accessor<T | undefined>;
+  value.peek = () => {
+    const failed = hasError.peek();
+    const error = currentError.peek();
+    if (failed) throw error;
+    return currentValue.peek();
+  };
+
+  return {
+    value,
+    loading,
+    error: currentError,
+    refetch() {
+      refetchVersion.update((version) => version + 1);
+    },
+    mutate(value: T | undefined) {
+      hasError.set(false);
+      currentError.set(undefined);
+      currentValue.set(value);
+    },
+    dispose() {
+      requestVersion += 1;
+      dispose();
+      loading.set(false);
+    },
+  };
+}
+```
+
+
+---
+
+Source: src/platform.ts
+
+```ts
+export interface DOMEnvironment {
+  readonly document: Document;
+  readonly Node: typeof Node;
+  readonly Text: typeof Text;
+  readonly mode?: "browser" | "static";
+}
+
+let activeEnvironment: DOMEnvironment | null = null;
+
+function browserEnvironment(): DOMEnvironment {
+  if (
+    typeof document === "undefined" ||
+    typeof Node === "undefined" ||
+    typeof Text === "undefined"
+  ) {
+    throw new Error(
+      "flub's DOM APIs require a browser document or an active DOM environment.",
+    );
+  }
+
+  return { document, Node, Text, mode: "browser" };
+}
+
+export function getDOMEnvironment(): DOMEnvironment {
+  return activeEnvironment ?? browserEnvironment();
+}
+
+export function getDocument(): Document {
+  return getDOMEnvironment().document;
+}
+
+export function isDOMNode(value: unknown): value is Node {
+  return value instanceof getDOMEnvironment().Node;
+}
+
+export function isTextNode(value: unknown): value is Text {
+  return value instanceof getDOMEnvironment().Text;
+}
+
+export function isStaticRendering(): boolean {
+  return activeEnvironment?.mode === "static";
+}
+
+export function withDOMEnvironment<T>(
+  environment: DOMEnvironment,
+  callback: () => T,
+): T {
+  const previousEnvironment = activeEnvironment;
+  activeEnvironment = environment;
+
+  try {
+    return callback();
+  } finally {
+    activeEnvironment = previousEnvironment;
+  }
+}
+```
+
+
+---
+
+Source: src/dom.ts
+
+```ts
+import {
+  addOwnerCleanup,
+  createOwner,
+  disposeOwner,
+  flushMounts,
+  getOwner,
+  runWithOwner,
+  type Cleanup,
+} from "./owner.js";
+import {
+  getDocument,
+  isDOMNode,
+  isStaticRendering,
+  isTextNode,
+} from "./platform.js";
+import { effect, untrack } from "./reactive.js";
+
+/** Scalar child values; booleans and nullish values render no text. */
+export type PrimitiveChild =
+  string | number | bigint | boolean | null | undefined;
+/** Content accepted by flub DOM and component APIs. Functions create reactive regions. */
+export type Child = Node | PrimitiveChild | (() => Child) | Iterable<Child>;
+/** A callable value source tracked when read inside reactive work. */
+export type Readable<T> = () => T;
+/** Either a fixed value or a reactive value source. */
+export type MaybeReactive<T> = T | Readable<T>;
+
+/** Class binding input supporting strings, arrays, and conditional maps. */
+export type ClassValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ClassValue[]
+  | { readonly [className: string]: MaybeReactive<boolean> };
+
+/** Style binding input supporting CSS text or reactive property maps. */
+export type StyleValue =
+  | string
+  | null
+  | undefined
+  | {
+      readonly [property: string]: MaybeReactive<
+        string | number | null | undefined
+      >;
+    };
+
+/** Event handler plus native `addEventListener` options. */
+export interface EventBinding {
+  readonly handler: EventListenerOrEventListenerObject;
+  readonly options?: boolean | AddEventListenerOptions;
+}
+
+interface BaseElementProps<E extends Element> {
+  readonly children?: Child;
+  readonly text?: MaybeReactive<PrimitiveChild>;
+  readonly class?: MaybeReactive<ClassValue>;
+  readonly className?: MaybeReactive<ClassValue>;
+  readonly style?: MaybeReactive<StyleValue>;
+  readonly ref?: (element: E) => void | Cleanup;
+}
+
+type NativeElementProps<E extends Element> = E extends SVGElement
+  ? object
+  : {
+      readonly [
+        K in keyof E as K extends keyof BaseElementProps<E>
+          ? never
+          : K extends
+                "children" | "text" | "class" | "className" | "style" | "ref"
+            ? never
+            : K extends `on${string}`
+              ? never
+              : E[K] extends (...args: any[]) => any
+                ? never
+                : K
+      ]?: MaybeReactive<E[K] | null | undefined>;
+    };
+
+type EventHandler<
+  E extends Element,
+  K extends keyof GlobalEventHandlersEventMap,
+> = (
+  event: GlobalEventHandlersEventMap[K] & { readonly currentTarget: E },
+) => void;
+
+type NativeEventProps<E extends Element> = {
+  readonly [
+    K in keyof GlobalEventHandlersEventMap as `on${Capitalize<K>}`
+  ]?: EventHandler<E, K>;
+} & {
+  readonly [K in keyof GlobalEventHandlersEventMap as `on${K}`]?: EventHandler<
+    E,
+    K
+  >;
+};
+
+/** Typed native element properties plus flub children, binding, event, and ref props. */
+export type ElementProps<E extends Element = Element> = BaseElementProps<E> &
+  NativeElementProps<E> &
+  NativeEventProps<E> & {
+    readonly [property: string]: unknown;
+  };
+
+/** A component factory that executes once and returns native-compatible child content. */
+export type Component<P = void> = [P] extends [void]
+  ? () => Child
+  : (props: P) => Child;
+/** A native DOM target that can own a mounted flub root. */
+export type MountTarget = Element | DocumentFragment;
+
+const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
+const ATTRIBUTE_ONLY = new Set(["form", "list", "role"]);
+
+function isIterable(value: unknown): value is Iterable<Child> {
+  return (
+    value !== null &&
+    value !== undefined &&
+    typeof value !== "string" &&
+    typeof (value as { [Symbol.iterator]?: unknown })[Symbol.iterator] ===
+      "function"
+  );
+}
+
+function primitiveText(value: PrimitiveChild): string | null {
+  if (value === null || value === undefined || typeof value === "boolean")
+    return null;
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "bigint"
+  ) {
+    return String(value);
+  }
+  return null;
+}
+
+export function removeNodes(nodes: readonly Node[]): void {
+  for (const node of nodes) node.parentNode?.removeChild(node);
+}
+
+function insertBeforeEnd(end: Comment, fragment: DocumentFragment): void {
+  end.parentNode?.insertBefore(fragment, end);
+}
+
+function normalizeInto(parent: Node, child: Child): void {
+  if (typeof child === "function") {
+    parent.appendChild(createReactiveRegion(child));
+    return;
+  }
+
+  if (isDOMNode(child)) {
+    parent.appendChild(child);
+    return;
+  }
+
+  const text = primitiveText(child as PrimitiveChild);
+  if (text !== null) {
+    parent.appendChild(
+      (parent.ownerDocument ?? getDocument()).createTextNode(text),
+    );
+    return;
+  }
+
+  if (child === null || child === undefined || typeof child === "boolean")
+    return;
+
+  if (isIterable(child)) {
+    for (const nestedChild of child) normalizeInto(parent, nestedChild);
+    return;
+  }
+
+  throw new TypeError(
+    `Unsupported flub child: ${Object.prototype.toString.call(child)}`,
+  );
+}
+
+/** Normalizes any supported child value into a document fragment. */
+export function normalizeChild(child: Child): DocumentFragment {
+  const fragment = getDocument().createDocumentFragment();
+  normalizeInto(fragment, child);
+  return fragment;
+}
+
+function createReactiveRegion(read: () => Child): DocumentFragment {
+  if (!getOwner()) {
+    throw new Error(
+      "Reactive children must be created inside mount(), component(), or createRoot().",
+    );
+  }
+
+  if (isStaticRendering()) return normalizeChild(untrack(read));
+
+  const document = getDocument();
+  const fragment = document.createDocumentFragment();
+  const start = document.createComment("flub");
+  const end = document.createComment("/flub");
+  let nodes: Node[] = [];
+
+  fragment.append(start, end);
+
+  effect(() => {
+    const value = read();
+    const text = primitiveText(value as PrimitiveChild);
+
+    if (text !== null) {
+      if (nodes.length === 1 && isTextNode(nodes[0])) {
+        nodes[0].data = text;
+      } else {
+        removeNodes(nodes);
+        const textNode = document.createTextNode(text);
+        end.parentNode?.insertBefore(textNode, end);
+        nodes = [textNode];
+      }
+    } else if (
+      value === null ||
+      value === undefined ||
+      typeof value === "boolean"
+    ) {
+      removeNodes(nodes);
+      nodes = [];
+    } else if (isDOMNode(value) && nodes.length === 1 && nodes[0] === value) {
+      // The accessor can depend on signals while deliberately returning the
+      // same native node. Leave it connected so focus and selection survive.
+    } else {
+      const nextFragment = untrack(() => normalizeChild(value));
+      const nextNodes = [...nextFragment.childNodes];
+      const retained = new Set<Node>(nextNodes);
+      removeNodes(nodes.filter((node) => !retained.has(node)));
+      insertBeforeEnd(end, nextFragment);
+      nodes = nextNodes;
+    }
+
+    const runOwner = getOwner();
+    if (runOwner?.parent?.mounted) flushMounts(runOwner);
+  });
+
+  return fragment;
+}
+
+function bind<T>(value: MaybeReactive<T>, apply: (nextValue: T) => void): void {
+  if (typeof value === "function") {
+    if (!getOwner()) {
+      throw new Error(
+        "Reactive DOM properties must be created inside a flub owner.",
+      );
+    }
+    if (isStaticRendering()) apply((value as Readable<T>)());
+    else effect(() => apply((value as Readable<T>)()));
+  } else {
+    apply(value);
+  }
+}
+
+function resolveClass(value: ClassValue): string[] {
+  if (value === null || value === undefined || value === false) return [];
+  if (typeof value === "string" || typeof value === "number")
+    return [String(value)];
+  if (value === true) return [];
+  if (Array.isArray(value)) return value.flatMap(resolveClass);
+
+  const classes: string[] = [];
+  for (const [className, enabled] of Object.entries(value)) {
+    const resolved = typeof enabled === "function" ? enabled() : enabled;
+    if (resolved) classes.push(className);
+  }
+  return classes;
+}
+
+function reactiveClass(value: MaybeReactive<ClassValue>): boolean {
+  if (typeof value === "function") return true;
+  if (Array.isArray(value)) return value.some(reactiveClass);
+  if (value && typeof value === "object") {
+    return Object.values(value).some(
+      (enabled) => typeof enabled === "function",
+    );
+  }
+  return false;
+}
+
+function bindClass(element: Element, value: MaybeReactive<ClassValue>): void {
+  const apply = (): void => {
+    const classValue =
+      typeof value === "function" ? (value as Readable<ClassValue>)() : value;
+    const className = resolveClass(classValue).join(" ");
+    if (className) element.setAttribute("class", className);
+    else element.removeAttribute("class");
+  };
+
+  if (reactiveClass(value) && !isStaticRendering()) {
+    if (!getOwner()) throw new Error("Reactive classes require a flub owner.");
+    effect(apply);
+  } else apply();
+}
+
+function cssName(property: string): string {
+  if (property.startsWith("--") || property.includes("-")) return property;
+  return property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+}
+
+const UNITLESS_CSS = new Set([
+  "animation-iteration-count",
+  "column-count",
+  "flex",
+  "flex-grow",
+  "flex-shrink",
+  "font-weight",
+  "grid-column",
+  "grid-row",
+  "line-height",
+  "opacity",
+  "order",
+  "scale",
+  "z-index",
+  "zoom",
+]);
+
+function cssValue(property: string, value: string | number): string {
+  if (typeof value !== "number" || value === 0 || UNITLESS_CSS.has(property))
+    return String(value);
+  return `${value}px`;
+}
+
+function bindStyle(element: Element, value: MaybeReactive<StyleValue>): void {
+  const apply = (): void => {
+    const styleValue =
+      typeof value === "function" ? (value as Readable<StyleValue>)() : value;
+    if (typeof styleValue === "string") {
+      element.setAttribute("style", styleValue);
+      return;
+    }
+
+    element.removeAttribute("style");
+    if (!styleValue) return;
+
+    for (const [property, propertyValue] of Object.entries(styleValue)) {
+      const resolved =
+        typeof propertyValue === "function" ? propertyValue() : propertyValue;
+      if (resolved === null || resolved === undefined) continue;
+      const normalizedProperty = cssName(property);
+      (element as HTMLElement | SVGElement).style.setProperty(
+        normalizedProperty,
+        cssValue(normalizedProperty, resolved),
+      );
+    }
+  };
+
+  const reactive =
+    typeof value === "function" ||
+    (value !== null &&
+      typeof value === "object" &&
+      Object.values(value).some(
+        (propertyValue) => typeof propertyValue === "function",
+      ));
+
+  if (reactive && !isStaticRendering()) {
+    if (!getOwner()) throw new Error("Reactive styles require a flub owner.");
+    effect(apply);
+  } else apply();
+}
+
+function parseEventName(property: string): string | null {
+  if (property.startsWith("on:")) return property.slice(3);
+  if (property.length > 2 && property.startsWith("on"))
+    return property.slice(2).toLowerCase();
+  return null;
+}
+
+function isEventListenerObject(value: unknown): value is EventListenerObject {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as EventListenerObject).handleEvent === "function"
+  );
+}
+
+function bindEvent(
+  element: Element,
+  eventName: string,
+  binding: unknown,
+): void {
+  if (binding === null || binding === undefined) return;
+
+  let handler: EventListenerOrEventListenerObject;
+  let options: boolean | AddEventListenerOptions | undefined;
+
+  if (typeof binding === "function" || isEventListenerObject(binding)) {
+    handler = binding as EventListenerOrEventListenerObject;
+  } else if (
+    typeof binding === "object" &&
+    binding !== null &&
+    "handler" in binding &&
+    (typeof (binding as EventBinding).handler === "function" ||
+      isEventListenerObject((binding as EventBinding).handler))
+  ) {
+    handler = (binding as EventBinding).handler;
+    options = (binding as EventBinding).options;
+  } else {
+    throw new TypeError(
+      `Event property on${eventName} must be a function or EventBinding.`,
+    );
+  }
+
+  if (isStaticRendering()) return;
+
+  element.addEventListener(eventName, handler, options);
+  addOwnerCleanup(getOwner(), () =>
+    element.removeEventListener(eventName, handler, options),
+  );
+}
+
+function resetProperty(element: Element, property: string): void {
+  const target = element as unknown as Record<string, unknown>;
+  const currentValue = target[property];
+
+  if (typeof currentValue === "boolean") target[property] = false;
+  else if (typeof currentValue === "string") target[property] = "";
+  element.removeAttribute(property);
+}
+
+function setAttributeValue(
+  element: Element,
+  property: string,
+  value: unknown,
+): void {
+  if (value === false || value === null || value === undefined) {
+    element.removeAttribute(property);
+  } else if (value === true) {
+    element.setAttribute(property, "");
+  } else if (property === "xlink:href") {
+    element.setAttributeNS(XLINK_NAMESPACE, property, String(value));
+  } else {
+    element.setAttribute(property, String(value));
+  }
+}
+
+function setDOMValue(element: Element, property: string, value: unknown): void {
+  if (property.startsWith("attr:")) {
+    setAttributeValue(element, property.slice(5), value);
+    return;
+  }
+
+  const explicitProperty = property.startsWith("prop:");
+  const name = explicitProperty ? property.slice(5) : property;
+
+  if (isStaticRendering() && name === "htmlFor") {
+    setAttributeValue(element, "for", value);
+    return;
+  }
+
+  if (
+    isStaticRendering() &&
+    name === "value" &&
+    element.localName === "select"
+  ) {
+    const selectedValue = String(value ?? "");
+    for (const option of element.querySelectorAll("option")) {
+      if (option.getAttribute("value") === selectedValue) {
+        option.setAttribute("selected", "");
+      } else {
+        option.removeAttribute("selected");
+      }
+    }
+    return;
+  }
+
+  const target = element as unknown as Record<string, unknown>;
+  const useProperty =
+    explicitProperty ||
+    (element.namespaceURI === HTML_NAMESPACE &&
+      name in element &&
+      !ATTRIBUTE_ONLY.has(name));
+
+  if (useProperty) {
+    if (value === null || value === undefined) resetProperty(element, name);
+    else target[name] = value;
+
+    if (typeof target[name] === "boolean") {
+      if (target[name]) element.setAttribute(name, "");
+      else element.removeAttribute(name);
+    }
+  } else {
+    setAttributeValue(element, name, value);
+  }
+}
+
+function applyProps<E extends Element>(
+  element: E,
+  props: ElementProps<E>,
+): void {
+  if ("text" in props && "children" in props) {
+    throw new Error("A flub element cannot receive both text and children.");
+  }
+
+  let ref: ((target: E) => void | Cleanup) | undefined;
+  let selectValue: MaybeReactive<unknown> | undefined;
+
+  for (const [property, value] of Object.entries(props)) {
+    if (property === "children") {
+      if (value !== undefined)
+        element.appendChild(normalizeChild(value as Child));
+      continue;
+    }
+
+    if (property === "text") {
+      const textNode = element.ownerDocument.createTextNode("");
+      element.appendChild(textNode);
+      bind(value as MaybeReactive<PrimitiveChild>, (nextValue) => {
+        textNode.data = primitiveText(nextValue) ?? "";
+      });
+      continue;
+    }
+
+    if (property === "class" || property === "className") {
+      bindClass(element, value as MaybeReactive<ClassValue>);
+      continue;
+    }
+
+    if (property === "style") {
+      bindStyle(element, value as MaybeReactive<StyleValue>);
+      continue;
+    }
+
+    if (property === "ref") {
+      if (typeof value !== "function")
+        throw new TypeError("A flub ref must be a function.");
+      ref = value as (target: E) => void | Cleanup;
+      continue;
+    }
+
+    // A select's options must exist before its value can select one.
+    if (property === "value" && element.localName === "select") {
+      selectValue = value as MaybeReactive<unknown>;
+      continue;
+    }
+
+    if (
+      property === "innerHTML" ||
+      property === "outerHTML" ||
+      property === "dangerouslySetInnerHTML"
+    ) {
+      throw new Error(
+        `${property} is intentionally unsupported. Construct DOM nodes explicitly instead.`,
+      );
+    }
+
+    const eventName = parseEventName(property);
+    if (eventName) {
+      bindEvent(element, eventName, value);
+      continue;
+    }
+
+    bind(value as MaybeReactive<unknown>, (nextValue) =>
+      setDOMValue(element, property, nextValue),
+    );
+  }
+
+  if (selectValue !== undefined) {
+    bind(selectValue, (nextValue) => setDOMValue(element, "value", nextValue));
+  }
+
+  if (ref && !isStaticRendering()) {
+    const cleanup = ref(element);
+    if (typeof cleanup === "function") addOwnerCleanup(getOwner(), cleanup);
+  }
+}
+
+/** Creates a native HTML or SVG element and applies flub's typed bindings. */
+export function element<K extends keyof HTMLElementTagNameMap>(
+  tagName: K,
+  props?: ElementProps<HTMLElementTagNameMap[K]>,
+): HTMLElementTagNameMap[K];
+export function element<K extends keyof SVGElementTagNameMap>(
+  tagName: K,
+  props: ElementProps<SVGElementTagNameMap[K]> | undefined,
+  namespace: "svg",
+): SVGElementTagNameMap[K];
+export function element(
+  tagName: string,
+  props: ElementProps = {},
+  namespace?: "html" | "svg",
+): Element {
+  const document = getDocument();
+  const element =
+    namespace === "svg"
+      ? document.createElementNS(SVG_NAMESPACE, tagName)
+      : document.createElement(tagName);
+  applyProps(element, props);
+  return element;
+}
+
+/** Alias for `element`, retained as a concise dynamic element factory. */
+export const Frag = element;
+
+/** Executes a nested component in its own lifecycle and context owner. */
+export function component<P>(factory: Component<P>, props: P): Child;
+export function component(factory: Component<void>): Child;
+export function component<P>(factory: Component<P>, props?: P): Child {
+  const parent = getOwner();
+  if (!parent)
+    throw new Error(
+      "component() must be called inside mount() or createRoot().",
+    );
+
+  const owner = createOwner(parent);
+  try {
+    return runWithOwner(owner, () =>
+      (factory as (componentProps: P | undefined) => Child)(props),
+    );
+  } catch (error) {
+    disposeOwner(owner);
+    throw error;
+  }
+}
+
+/** Replaces a target's contents with an owned component root and returns cleanup. */
+export function mount<P>(
+  container: MountTarget,
+  factory: Component<P>,
+  props: P,
+): Cleanup;
+export function mount(
+  container: MountTarget,
+  factory: Component<void>,
+): Cleanup;
+export function mount<P>(
+  container: MountTarget,
+  factory: Component<P>,
+  props?: P,
+): Cleanup {
+  const owner = createOwner(null);
+  const document = container.ownerDocument;
+  const start = document.createComment("flub-root");
+  const end = document.createComment("/flub-root");
+  let disposed = false;
+
+  const removeMountedRange = (): void => {
+    let node: Node | null = start;
+    while (node) {
+      const next: Node | null = node.nextSibling;
+      node.parentNode?.removeChild(node);
+      if (node === end) break;
+      node = next;
+    }
+  };
+
+  try {
+    const content = runWithOwner(owner, () => {
+      const child = (factory as (componentProps: P | undefined) => Child)(
+        props,
+      );
+      return normalizeChild(child);
+    });
+    container.replaceChildren(start, content, end);
+    flushMounts(owner);
+  } catch (error) {
+    let cleanupError: unknown;
+    try {
+      disposeOwner(owner);
+    } catch (cleanupFailure) {
+      cleanupError = cleanupFailure;
+    } finally {
+      removeMountedRange();
+    }
+
+    if (cleanupError !== undefined) {
+      throw new AggregateError(
+        [error, cleanupError],
+        "Mounting and cleaning up a flub root both failed.",
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    try {
+      disposeOwner(owner);
+    } finally {
+      removeMountedRange();
+    }
+  };
+}
+
+/** Creates an owned lifecycle around existing DOM without replacing it. */
+export function enhance<T extends ParentNode>(
+  root: T,
+  setup: (root: T) => void | Cleanup,
+): Cleanup {
+  const owner = createOwner(null);
+  let disposed = false;
+
+  try {
+    const cleanup = runWithOwner(owner, () => setup(root));
+    if (typeof cleanup === "function") addOwnerCleanup(owner, cleanup);
+    flushMounts(owner);
+  } catch (error) {
+    disposeOwner(owner);
+    throw error;
+  }
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    disposeOwner(owner);
+  };
+}
+
+/** Mounts already-constructed child content into a target. */
+export function App(
+  container: MountTarget,
+  props: { readonly children: Child },
+): Cleanup {
+  return mount(container, () => props.children);
+}
+```
+
+
+---
+
+Source: src/control-flow.ts
+
+```ts
+import {
+  normalizeChild,
+  removeNodes,
+  type Child,
+  type MountTarget,
+} from "./dom.js";
+import {
+  addOwnerCleanup,
+  createOwner,
+  disposeOwner,
+  flushMounts,
+  getOwner,
+  handleOwnerError,
+  onCleanup,
+  runWithOwner,
+  type Owner,
+} from "./owner.js";
+import { getDocument, isStaticRendering } from "./platform.js";
+import {
+  effect,
+  signal,
+  untrack,
+  type Accessor,
+  type Signal,
+} from "./reactive.js";
+
+/** Key selection and empty state for a `For()` collection. */
+export interface ForOptions<T, K> {
+  readonly key?: (item: T, index: number) => K;
+  readonly fallback?: () => Child;
+}
+
+/** Content and fallback factories for an owned error boundary. */
+export interface ErrorBoundaryProps {
+  readonly children: () => Child;
+  readonly fallback: (error: unknown, reset: () => void) => Child;
+}
+
+/** Target and content factory for a logical-owner-preserving portal. */
+export interface PortalProps {
+  readonly target: MountTarget;
+  readonly children: () => Child;
+}
+
+interface ItemRecord<T, K> {
+  readonly key: K;
+  readonly owner: Owner;
+  readonly item: Signal<T>;
+  readonly index: Signal<number>;
+  readonly nodes: Node[];
+}
+
+function requireOwner(feature: string): Owner {
+  const owner = getOwner();
+  if (!owner)
+    throw new Error(
+      `${feature} must be created inside mount(), component(), or createRoot().`,
+    );
+  return owner;
+}
+
+function combineErrors(
+  primary: unknown,
+  secondary: unknown,
+  message: string,
+): unknown {
+  if (secondary === undefined) return primary;
+  return new AggregateError([primary, secondary], message);
+}
+
+/** Contains synchronous and scheduled errors from an owned subtree. */
+export function ErrorBoundary({
+  children,
+  fallback,
+}: ErrorBoundaryProps): DocumentFragment {
+  const parentOwner = requireOwner("ErrorBoundary()");
+  const owner = createOwner(parentOwner);
+  const document = getDocument();
+  const fragment = document.createDocumentFragment();
+  const start = document.createComment("flub-error-boundary");
+  const end = document.createComment("/flub-error-boundary");
+  let regionOwner: Owner | null = null;
+  let nodes: Node[] = [];
+  let phase: "content" | "fallback" | "empty" = "empty";
+
+  fragment.append(start, end);
+
+  const clearRegion = (): unknown => {
+    const previousOwner = regionOwner;
+    regionOwner = null;
+    let cleanupError: unknown;
+
+    if (previousOwner) {
+      try {
+        disposeOwner(previousOwner);
+      } catch (error) {
+        cleanupError = error;
+      }
+    }
+
+    removeNodes(nodes);
+    nodes = [];
+    phase = "empty";
+    return cleanupError;
+  };
+
+  const render = (
+    nextPhase: "content" | "fallback",
+    factory: () => Child,
+  ): void => {
+    const nextOwner = createOwner(owner);
+    regionOwner = nextOwner;
+    phase = nextPhase;
+
+    try {
+      const nextFragment = runWithOwner(nextOwner, () =>
+        untrack(() => normalizeChild(factory())),
+      );
+      nodes = [...nextFragment.childNodes];
+      end.parentNode?.insertBefore(nextFragment, end);
+      if (owner.mounted) flushMounts(nextOwner);
+    } catch (error) {
+      let cleanupError: unknown;
+      try {
+        disposeOwner(nextOwner);
+      } catch (cleanupFailure) {
+        cleanupError = cleanupFailure;
+      }
+      if (regionOwner === nextOwner) regionOwner = null;
+      removeNodes(nodes);
+      nodes = [];
+      phase = "empty";
+      throw combineErrors(
+        error,
+        cleanupError,
+        "Rendering and cleaning up a flub error boundary both failed.",
+      );
+    }
+  };
+
+  const renderFallback = (error: unknown): void => {
+    const cleanupError = clearRegion();
+    const reportedError = combineErrors(
+      error,
+      cleanupError,
+      "A flub subtree and its cleanup both failed.",
+    );
+    render("fallback", () => fallback(reportedError, reset));
+  };
+
+  const renderContent = (): void => {
+    const cleanupError = clearRegion();
+    if (cleanupError !== undefined) throw cleanupError;
+    render("content", children);
+  };
+
+  const reset = (): void => {
+    if (owner.disposed) return;
+    try {
+      renderContent();
+    } catch (error) {
+      try {
+        renderFallback(error);
+      } catch (fallbackError) {
+        // A failed fallback belongs to the next boundary up the owner tree.
+        const previousHandler = owner.errorHandler;
+        owner.errorHandler = null;
+        try {
+          handleOwnerError(owner, fallbackError);
+        } finally {
+          owner.errorHandler = previousHandler;
+        }
+      }
+    }
+  };
+
+  owner.errorHandler = (error) => {
+    if (phase === "fallback") throw error;
+    renderFallback(error);
+  };
+
+  try {
+    renderContent();
+  } catch (error) {
+    try {
+      renderFallback(error);
+    } catch (fallbackError) {
+      disposeOwner(owner);
+      throw fallbackError;
+    }
+  }
+
+  return fragment;
+}
+
+/** Renders content into another DOM target while retaining logical ownership. */
+export function Portal({
+  target,
+  children,
+}: PortalProps): Comment | DocumentFragment {
+  const parentOwner = requireOwner("Portal()");
+  const owner = createOwner(parentOwner);
+  const document = target.ownerDocument;
+
+  if (isStaticRendering()) {
+    try {
+      return runWithOwner(owner, () =>
+        untrack(() => normalizeChild(children())),
+      );
+    } catch (error) {
+      disposeOwner(owner);
+      throw error;
+    }
+  }
+
+  const placeholder = document.createComment("flub-portal");
+  const start = document.createComment("flub-portal-root");
+  const end = document.createComment("/flub-portal-root");
+
+  const removePortalRange = (): void => {
+    let node: Node | null = start;
+    while (node) {
+      const next: Node | null = node.nextSibling;
+      node.parentNode?.removeChild(node);
+      if (node === end) break;
+      node = next;
+    }
+  };
+
+  addOwnerCleanup(owner, removePortalRange);
+
+  try {
+    const content = runWithOwner(owner, () =>
+      untrack(() => normalizeChild(children())),
+    );
+    target.append(start, content, end);
+    if (parentOwner.mounted) flushMounts(owner);
+  } catch (error) {
+    disposeOwner(owner);
+    throw error;
+  }
+
+  return placeholder;
+}
+
+function insertRecords<T, K>(
+  end: Comment,
+  records: readonly ItemRecord<T, K>[],
+): void {
+  const parent = end.parentNode;
+  if (!parent) return;
+
+  let reference: Node = end;
+  for (
+    let recordIndex = records.length - 1;
+    recordIndex >= 0;
+    recordIndex -= 1
+  ) {
+    const record = records[recordIndex];
+    if (!record) continue;
+
+    for (
+      let nodeIndex = record.nodes.length - 1;
+      nodeIndex >= 0;
+      nodeIndex -= 1
+    ) {
+      const node = record.nodes[nodeIndex];
+      if (!node) continue;
+      if (node.nextSibling !== reference) parent.insertBefore(node, reference);
+      reference = node;
+    }
+  }
+}
+
+/** Owns one conditional branch and disposes it whenever the condition changes. */
+export function Show(
+  when: () => unknown,
+  truthy: () => Child,
+  fallback: () => Child = () => null,
+): DocumentFragment {
+  const parentOwner = requireOwner("Show()");
+  const owner = createOwner(parentOwner);
+  const document = getDocument();
+
+  if (isStaticRendering()) {
+    const branchOwner = createOwner(owner);
+    try {
+      return runWithOwner(branchOwner, () =>
+        untrack(() => normalizeChild(when() ? truthy() : fallback())),
+      );
+    } catch (error) {
+      disposeOwner(branchOwner);
+      throw error;
+    }
+  }
+
+  const fragment = document.createDocumentFragment();
+  const start = document.createComment("flub-show");
+  const end = document.createComment("/flub-show");
+  let branchOwner: Owner | null = null;
+  let initialized = false;
+  let currentVisible = false;
+  let nodes: Node[] = [];
+
+  fragment.append(start, end);
+
+  runWithOwner(owner, () => {
+    effect(() => {
+      const visible = Boolean(when());
+      if (initialized && visible === currentVisible) return;
+
+      if (branchOwner) disposeOwner(branchOwner);
+      branchOwner = createOwner(owner);
+
+      let nextFragment: DocumentFragment;
+      try {
+        nextFragment = runWithOwner(branchOwner, () => {
+          const content = untrack(() => (visible ? truthy() : fallback()));
+          return untrack(() => normalizeChild(content));
+        });
+      } catch (error) {
+        disposeOwner(branchOwner);
+        branchOwner = null;
+        throw error;
+      }
+
+      const nextNodes = [...nextFragment.childNodes];
+
+      removeNodes(nodes);
+      end.parentNode?.insertBefore(nextFragment, end);
+      nodes = nextNodes;
+      initialized = true;
+      currentVisible = visible;
+
+      if (owner.mounted) flushMounts(branchOwner);
+    });
+  });
+
+  return fragment;
+}
+
+/** Reconciles keyed native nodes while preserving item identity and ownership. */
+export function For<T, K = T>(
+  items: () => Iterable<T>,
+  render: (item: Accessor<T>, index: Accessor<number>) => Child,
+  options: ForOptions<T, K> = {},
+): DocumentFragment {
+  const parentOwner = requireOwner("For()");
+  const owner = createOwner(parentOwner);
+  const document = getDocument();
+
+  if (isStaticRendering()) {
+    const fragment = document.createDocumentFragment();
+    const values = [...items()];
+    const keyFor = options.key ?? ((item: T) => item as unknown as K);
+    const seen = new Set<K>();
+
+    if (values.length === 0) {
+      if (options.fallback) {
+        fragment.appendChild(
+          runWithOwner(createOwner(owner), () =>
+            normalizeChild(options.fallback?.() ?? null),
+          ),
+        );
+      }
+      return fragment;
+    }
+
+    for (let index = 0; index < values.length; index += 1) {
+      const value = values[index];
+      if (value === undefined && !(index in values)) continue;
+      const key = keyFor(value as T, index);
+      if (seen.has(key))
+        throw new Error(`For() received the duplicate key ${String(key)}.`);
+      seen.add(key);
+
+      const itemOwner = createOwner(owner);
+      try {
+        fragment.appendChild(
+          runWithOwner(itemOwner, () =>
+            normalizeChild(render(signal(value as T), signal(index))),
+          ),
+        );
+      } catch (error) {
+        disposeOwner(itemOwner);
+        throw error;
+      }
+    }
+
+    return fragment;
+  }
+
+  const fragment = document.createDocumentFragment();
+  const start = document.createComment("flub-for");
+  const end = document.createComment("/flub-for");
+  const records = new Map<K, ItemRecord<T, K>>();
+  let fallbackOwner: Owner | null = null;
+  let fallbackNodes: Node[] = [];
+
+  fragment.append(start, end);
+
+  runWithOwner(owner, () => {
+    onCleanup(() => records.clear());
+
+    effect(() => {
+      const values = [...items()];
+      const keyFor = options.key ?? ((item: T) => item as unknown as K);
+      const keyedValues = untrack(() =>
+        values.map((item, index) => [keyFor(item, index), item] as const),
+      );
+      const seen = new Set<K>();
+
+      for (const [key] of keyedValues) {
+        if (seen.has(key))
+          throw new Error(`For() received the duplicate key ${String(key)}.`);
+        seen.add(key);
+      }
+
+      const nextRecords: ItemRecord<T, K>[] = [];
+
+      for (let index = 0; index < keyedValues.length; index += 1) {
+        const keyedValue = keyedValues[index];
+        if (!keyedValue) continue;
+        const [key, value] = keyedValue;
+        let record = records.get(key);
+
+        if (record) {
+          record.item.set(value);
+          record.index.set(index);
+        } else {
+          const itemOwner = createOwner(owner);
+          try {
+            const item = signal(value);
+            const itemIndex = signal(index);
+            const itemFragment = runWithOwner(itemOwner, () =>
+              untrack(() => normalizeChild(render(item, itemIndex))),
+            );
+
+            record = {
+              key,
+              owner: itemOwner,
+              item,
+              index: itemIndex,
+              nodes: [...itemFragment.childNodes],
+            };
+            records.set(key, record);
+          } catch (error) {
+            disposeOwner(itemOwner);
+            throw error;
+          }
+        }
+
+        nextRecords.push(record);
+      }
+
+      for (const [key, record] of records) {
+        if (seen.has(key)) continue;
+        removeNodes(record.nodes);
+        disposeOwner(record.owner);
+        records.delete(key);
+      }
+
+      if (nextRecords.length > 0) {
+        removeNodes(fallbackNodes);
+        fallbackNodes = [];
+        if (fallbackOwner) {
+          const ownerToDispose = fallbackOwner;
+          fallbackOwner = null;
+          disposeOwner(ownerToDispose);
+        }
+        insertRecords(end, nextRecords);
+      } else if (options.fallback && fallbackNodes.length === 0) {
+        fallbackOwner = createOwner(owner);
+        const fallbackFragment = runWithOwner(fallbackOwner, () =>
+          untrack(() => normalizeChild(options.fallback?.() ?? null)),
+        );
+        fallbackNodes = [...fallbackFragment.childNodes];
+        end.parentNode?.insertBefore(fallbackFragment, end);
+      }
+
+      if (owner.mounted) {
+        for (const record of nextRecords) flushMounts(record.owner);
+        if (fallbackOwner) flushMounts(fallbackOwner);
+      }
+    });
+  });
+
+  return fragment;
+}
+```
+
+
+---
+
+Source: src/elements.ts
+
+```ts
+import { element, type ElementProps } from "./dom.js";
+import { getDocument } from "./platform.js";
+
+/** A named, fully typed factory for one native HTML tag. */
+export type ElementFactory<K extends keyof HTMLElementTagNameMap> = (
+  props?: ElementProps<HTMLElementTagNameMap[K]>,
+) => HTMLElementTagNameMap[K];
+
+/** Creates a fully typed factory for a native HTML element. */
+export function createElementFactory<K extends keyof HTMLElementTagNameMap>(
+  tagName: K,
+): ElementFactory<K> {
+  return (props) => element(tagName, props);
+}
+
+export const A = createElementFactory("a");
+export const Abbr = createElementFactory("abbr");
+export const Address = createElementFactory("address");
+export const Area = createElementFactory("area");
+export const Article = createElementFactory("article");
+export const Aside = createElementFactory("aside");
+export const Audio = createElementFactory("audio");
+export const B = createElementFactory("b");
+export const Base = createElementFactory("base");
+export const Bdi = createElementFactory("bdi");
+export const Bdo = createElementFactory("bdo");
+export const Blockquote = createElementFactory("blockquote");
+export const Body = createElementFactory("body");
+export const Br = createElementFactory("br");
+export const Button = createElementFactory("button");
+export const Canvas = createElementFactory("canvas");
+export const Caption = createElementFactory("caption");
+export const Cite = createElementFactory("cite");
+export const Code = createElementFactory("code");
+export const Col = createElementFactory("col");
+export const Colgroup = createElementFactory("colgroup");
+export const Data = createElementFactory("data");
+export const Datalist = createElementFactory("datalist");
+export const Dd = createElementFactory("dd");
+export const Del = createElementFactory("del");
+export const Details = createElementFactory("details");
+export const Dfn = createElementFactory("dfn");
+export const Dialog = createElementFactory("dialog");
+export const Div = createElementFactory("div");
+export const Dl = createElementFactory("dl");
+export const Dt = createElementFactory("dt");
+export const Em = createElementFactory("em");
+export const Embed = createElementFactory("embed");
+export const Fieldset = createElementFactory("fieldset");
+export const Figcaption = createElementFactory("figcaption");
+export const Figure = createElementFactory("figure");
+export const Footer = createElementFactory("footer");
+export const Form = createElementFactory("form");
+export const H1 = createElementFactory("h1");
+export const H2 = createElementFactory("h2");
+export const H3 = createElementFactory("h3");
+export const H4 = createElementFactory("h4");
+export const H5 = createElementFactory("h5");
+export const H6 = createElementFactory("h6");
+export const Head = createElementFactory("head");
+export const Header = createElementFactory("header");
+export const Hgroup = createElementFactory("hgroup");
+export const Hr = createElementFactory("hr");
+export const Html = createElementFactory("html");
+export const I = createElementFactory("i");
+export const Iframe = createElementFactory("iframe");
+export const Img = createElementFactory("img");
+export const Input = createElementFactory("input");
+export const Ins = createElementFactory("ins");
+export const Kbd = createElementFactory("kbd");
+export const Label = createElementFactory("label");
+export const Legend = createElementFactory("legend");
+export const Li = createElementFactory("li");
+export const LinkElement = createElementFactory("link");
+export const Main = createElementFactory("main");
+export const MapElement = createElementFactory("map");
+export const Mark = createElementFactory("mark");
+export const Menu = createElementFactory("menu");
+export const Meta = createElementFactory("meta");
+export const Meter = createElementFactory("meter");
+export const Nav = createElementFactory("nav");
+export const Noscript = createElementFactory("noscript");
+export const ObjectElement = createElementFactory("object");
+export const Ol = createElementFactory("ol");
+export const Optgroup = createElementFactory("optgroup");
+export const Option = createElementFactory("option");
+export const Output = createElementFactory("output");
+export const P = createElementFactory("p");
+export const Picture = createElementFactory("picture");
+export const Pre = createElementFactory("pre");
+export const Progress = createElementFactory("progress");
+export const Q = createElementFactory("q");
+export const Rp = createElementFactory("rp");
+export const Rt = createElementFactory("rt");
+export const Ruby = createElementFactory("ruby");
+export const S = createElementFactory("s");
+export const Samp = createElementFactory("samp");
+export const Script = createElementFactory("script");
+export const Search = createElementFactory("search");
+export const Section = createElementFactory("section");
+export const Select = createElementFactory("select");
+export const Slot = createElementFactory("slot");
+export const Small = createElementFactory("small");
+export const Source = createElementFactory("source");
+export const Span = createElementFactory("span");
+export const Strong = createElementFactory("strong");
+export const Style = createElementFactory("style");
+export const Sub = createElementFactory("sub");
+export const Summary = createElementFactory("summary");
+export const Sup = createElementFactory("sup");
+export const Table = createElementFactory("table");
+export const Tbody = createElementFactory("tbody");
+export const Td = createElementFactory("td");
+export const Template = createElementFactory("template");
+export const Textarea = createElementFactory("textarea");
+export const Tfoot = createElementFactory("tfoot");
+export const Th = createElementFactory("th");
+export const Thead = createElementFactory("thead");
+export const Time = createElementFactory("time");
+export const Title = createElementFactory("title");
+export const Tr = createElementFactory("tr");
+export const Track = createElementFactory("track");
+export const U = createElementFactory("u");
+export const Ul = createElementFactory("ul");
+export const Var = createElementFactory("var");
+export const Video = createElementFactory("video");
+export const Wbr = createElementFactory("wbr");
+
+export interface HProps extends ElementProps<HTMLHeadingElement> {
+  readonly h?: 1 | 2 | 3 | 4 | 5 | 6;
+}
+
+/** Creates a heading whose native level can be selected at runtime. */
+export function H({ h = 1, ...props }: HProps): HTMLHeadingElement {
+  return element(`h${h}`, props);
+}
+
+/** Creates a non-breaking-space text node. */
+export const Nbsp = (): Text => getDocument().createTextNode("\u00a0");
+
+/** Creates a namespace-correct SVG element without requiring named wrappers. */
+export function Svg<K extends keyof SVGElementTagNameMap>(
+  tagName: K,
+  props?: ElementProps<SVGElementTagNameMap[K]>,
+): SVGElementTagNameMap[K] {
+  return element(tagName, props, "svg");
+}
+```
+
+
+---
+
+Source: src/components/collections.ts
+
+```ts
+import { For, type ForOptions } from "../control-flow.js";
+import { type Child, type ElementProps } from "../dom.js";
+import { A, Dd, Dl, Dt, Li, Nav, Ol, Span, Ul } from "../elements.js";
+import type { Accessor } from "../reactive.js";
+
+interface CollectionProps<T, K> {
+  readonly items: () => Iterable<T>;
+  readonly render?: (item: Accessor<T>, index: Accessor<number>) => Child;
+  readonly key?: ForOptions<T, K>["key"];
+  readonly fallback?: () => Child;
+}
+
+/** Props for a reactive keyed unordered list. */
+export interface ListProps<T, K>
+  extends
+    Omit<ElementProps<HTMLUListElement>, "children">,
+    CollectionProps<T, K> {}
+
+/** Renders a keyed collection as a semantic unordered list. */
+export function List<T, K = T>({
+  items,
+  render,
+  key,
+  fallback,
+  ...props
+}: ListProps<T, K>): HTMLUListElement {
+  const options: ForOptions<T, K> = {};
+  if (key) Object.assign(options, { key });
+  if (fallback) {
+    Object.assign(options, { fallback: () => Li({ children: fallback() }) });
+  }
+  return Ul({
+    ...props,
+    children: For(
+      items,
+      (item, index) =>
+        Li({ children: render ? render(item, index) : () => String(item()) }),
+      options,
+    ),
+  });
+}
+
+/** Props for a reactive keyed ordered list. */
+export interface OrderedListProps<T, K>
+  extends
+    Omit<ElementProps<HTMLOListElement>, "children">,
+    CollectionProps<T, K> {}
+
+/** Renders a keyed collection as a semantic ordered list. */
+export function OrderedList<T, K = T>({
+  items,
+  render,
+  key,
+  fallback,
+  ...props
+}: OrderedListProps<T, K>): HTMLOListElement {
+  const options: ForOptions<T, K> = {};
+  if (key) Object.assign(options, { key });
+  if (fallback) {
+    Object.assign(options, { fallback: () => Li({ children: fallback() }) });
+  }
+  return Ol({
+    ...props,
+    children: For(
+      items,
+      (item, index) =>
+        Li({ children: render ? render(item, index) : () => String(item()) }),
+      options,
+    ),
+  });
+}
+
+/** Props for reactive term-and-description pairs. */
+export interface DescriptionListProps<T, K> extends Omit<
+  ElementProps<HTMLDListElement>,
+  "children"
+> {
+  readonly items: () => Iterable<T>;
+  readonly term: (item: Accessor<T>, index: Accessor<number>) => Child;
+  readonly details: (item: Accessor<T>, index: Accessor<number>) => Child;
+  readonly key?: ForOptions<T, K>["key"];
+  readonly fallback?: () => Child;
+}
+
+/** Renders a keyed collection as a semantic description list. */
+export function DescriptionList<T, K = T>({
+  items,
+  term,
+  details,
+  key,
+  fallback,
+  ...props
+}: DescriptionListProps<T, K>): HTMLDListElement {
+  const options: ForOptions<T, K> = {};
+  if (key) Object.assign(options, { key });
+  if (fallback) Object.assign(options, { fallback });
+  return Dl({
+    ...props,
+    children: For(
+      items,
+      (item, index) => [
+        Dt({ children: term(item, index) }),
+        Dd({ children: details(item, index) }),
+      ],
+      options,
+    ),
+  });
+}
+
+/** One link or current-page item in a breadcrumb trail. */
+export interface BreadcrumbItem {
+  readonly label: Child;
+  readonly href?: string;
+  readonly current?: boolean;
+}
+
+/** Props for accessible breadcrumb navigation. */
+export interface BreadcrumbsProps extends Omit<
+  ElementProps<HTMLElement>,
+  "children"
+> {
+  readonly items: readonly BreadcrumbItem[];
+  readonly label?: string;
+  readonly separator?: Child;
+}
+
+/** Renders accessible breadcrumb navigation with a configurable separator. */
+export function Breadcrumbs({
+  items,
+  label = "Breadcrumb",
+  separator = "/",
+  ...props
+}: BreadcrumbsProps): HTMLElement {
+  return Nav({
+    ...props,
+    "aria-label": label,
+    children: Ol({
+      children: items.map((item, index) =>
+        Li({
+          children: [
+            item.href && !item.current
+              ? A({ href: item.href, children: item.label })
+              : Span({
+                  "aria-current": item.current ? "page" : undefined,
+                  children: item.label,
+                }),
+            index < items.length - 1
+              ? Span({ "aria-hidden": "true", children: separator })
+              : null,
+          ],
+        }),
+      ),
+    }),
+  });
+}
+```
+
+
+---
+
+Source: src/components/disclosure.ts
+
+```ts
+import { type Child, type ElementProps } from "../dom.js";
+import { Details, Dialog, Div, Summary } from "../elements.js";
+import { onMount } from "../owner.js";
+import { effect, type Accessor } from "../reactive.js";
+
+/** Props for a native details-and-summary disclosure. */
+export interface DisclosureProps extends Omit<
+  ElementProps<HTMLDetailsElement>,
+  "children"
+> {
+  readonly summary: Child;
+  readonly children?: Child;
+  readonly summaryProps?: ElementProps<HTMLElement>;
+}
+
+/** Composes a native `details` element with a typed summary. */
+export function Disclosure({
+  summary,
+  children,
+  summaryProps,
+  ...props
+}: DisclosureProps): HTMLDetailsElement {
+  return Details({
+    ...props,
+    children: [Summary({ ...summaryProps, children: summary }), children],
+  });
+}
+
+/** Native div props for live alert and status regions. */
+export interface AlertProps extends ElementProps<HTMLDivElement> {
+  readonly children?: Child;
+}
+
+/** Creates an assertive alert region. */
+export function Alert(props: AlertProps = {}): HTMLDivElement {
+  return Div({ role: "alert", ...props });
+}
+
+/** Creates a polite live status region. */
+export function Status(props: AlertProps = {}): HTMLDivElement {
+  return Div({ role: "status", "aria-live": "polite", ...props });
+}
+
+/** Controlled native dialog props. */
+export interface ModalDialogProps extends Omit<
+  ElementProps<HTMLDialogElement>,
+  "children" | "open" | "onCancel" | "onClose"
+> {
+  readonly open: Accessor<boolean>;
+  readonly onDismiss: () => void;
+  readonly children?: Child;
+  readonly modal?: boolean;
+}
+
+/** A controlled native dialog synchronized with a reactive accessor. */
+export function ModalDialog({
+  open,
+  onDismiss,
+  children,
+  modal = true,
+  ...props
+}: ModalDialogProps): HTMLDialogElement {
+  let disposing = false;
+  const dialog = Dialog({
+    ...props,
+    children,
+    onCancel: (event) => {
+      event.preventDefault();
+      onDismiss();
+    },
+    onClose: () => {
+      if (!disposing && open()) onDismiss();
+    },
+  });
+
+  onMount(() => {
+    const stop = effect(() => {
+      const shouldOpen = open();
+      if (shouldOpen && !dialog.open) {
+        if (modal) dialog.showModal();
+        else dialog.show();
+      } else if (!shouldOpen && dialog.open) {
+        dialog.close();
+      }
+    });
+
+    return () => {
+      disposing = true;
+      stop();
+      if (dialog.open) dialog.close();
+    };
+  });
+
+  return dialog;
+}
+```
+
+
+---
+
+Source: src/components/fields.ts
+
+```ts
+import { type Child, type ElementProps } from "../dom.js";
+import {
+  Div,
+  Input,
+  Label,
+  Option,
+  Select,
+  Small,
+  Textarea,
+} from "../elements.js";
+
+type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+/** Label, hint, error, and native wrapper props for one form control. */
+export interface FieldProps extends Omit<
+  ElementProps<HTMLDivElement>,
+  "children"
+> {
+  readonly control: FormControl;
+  readonly label?: Child;
+  readonly hint?: Child;
+  readonly error?: Child;
+  readonly labelProps?: ElementProps<HTMLLabelElement>;
+}
+
+let fieldId = 0;
+
+function nextFieldId(): string {
+  fieldId += 1;
+  return `flub-field-${fieldId}`;
+}
+
+/** Associates a control with accessible label, hint, and error content. */
+export function Field({
+  control,
+  label,
+  hint,
+  error,
+  labelProps,
+  ...props
+}: FieldProps): HTMLDivElement {
+  const id = control.id || nextFieldId();
+  const hintId = hint === undefined ? undefined : `${id}-hint`;
+  const errorId = error === undefined ? undefined : `${id}-error`;
+  const describedBy = [
+    control.getAttribute("aria-describedby"),
+    hintId,
+    errorId,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  control.id = id;
+  if (describedBy) control.setAttribute("aria-describedby", describedBy);
+  if (error !== undefined && !control.hasAttribute("aria-invalid")) {
+    control.setAttribute("aria-invalid", "true");
+  }
+
+  return Div({
+    ...props,
+    "data-flub-field": "",
+    children: [
+      label === undefined
+        ? null
+        : Label({
+            ...labelProps,
+            "data-flub-label": "",
+            htmlFor: id,
+            children: label,
+          }),
+      control,
+      hint === undefined
+        ? null
+        : Small({
+            id: hintId,
+            "data-flub-hint": "",
+            children: hint,
+          }),
+      error === undefined
+        ? null
+        : Small({
+            id: errorId,
+            "data-flub-error": "",
+            children: error,
+          }),
+    ],
+  });
+}
+
+interface FieldDecorations {
+  readonly label?: Child;
+  readonly hint?: Child;
+  readonly error?: Child;
+  readonly fieldProps?: Omit<
+    FieldProps,
+    "control" | "label" | "hint" | "error"
+  >;
+}
+
+/** Native input props with optional field decorations. */
+export interface TextInputProps
+  extends ElementProps<HTMLInputElement>, FieldDecorations {}
+
+function typedInput(
+  type: string,
+  { label, hint, error, fieldProps, ...props }: TextInputProps = {},
+): Child {
+  const control = Input({ ...props, type });
+  if (label === undefined && hint === undefined && error === undefined) {
+    return control;
+  }
+  return Field({ ...fieldProps, control, label, hint, error });
+}
+
+/** Creates a text input, wrapped in `Field` when decorations are supplied. */
+export const TextInput = (props: TextInputProps = {}): Child =>
+  typedInput("text", props);
+/** Creates an email input with optional field decorations. */
+export const EmailInput = (props: TextInputProps = {}): Child =>
+  typedInput("email", props);
+/** Creates a password input with optional field decorations. */
+export const PasswordInput = (props: TextInputProps = {}): Child =>
+  typedInput("password", props);
+/** Creates a search input with optional field decorations. */
+export const SearchInput = (props: TextInputProps = {}): Child =>
+  typedInput("search", props);
+/** Creates a telephone input with optional field decorations. */
+export const TelInput = (props: TextInputProps = {}): Child =>
+  typedInput("tel", props);
+/** Creates a URL input with optional field decorations. */
+export const UrlInput = (props: TextInputProps = {}): Child =>
+  typedInput("url", props);
+/** Creates a number input with optional field decorations. */
+export const NumberInput = (props: TextInputProps = {}): Child =>
+  typedInput("number", props);
+/** Creates a date input with optional field decorations. */
+export const DateInput = (props: TextInputProps = {}): Child =>
+  typedInput("date", props);
+/** Creates a time input with optional field decorations. */
+export const TimeInput = (props: TextInputProps = {}): Child =>
+  typedInput("time", props);
+/** Creates a color input with optional field decorations. */
+export const ColorInput = (props: TextInputProps = {}): Child =>
+  typedInput("color", props);
+/** Creates a range input with optional field decorations. */
+export const RangeInput = (props: TextInputProps = {}): Child =>
+  typedInput("range", props);
+/** Creates a file input with optional field decorations. */
+export const FileInput = (props: TextInputProps = {}): Child =>
+  typedInput("file", props);
+
+/** Native textarea props with optional field decorations. */
+export interface TextareaInputProps
+  extends ElementProps<HTMLTextAreaElement>, FieldDecorations {}
+
+/** Creates a textarea, wrapped in `Field` when decorations are supplied. */
+export function TextareaInput({
+  label,
+  hint,
+  error,
+  fieldProps,
+  ...props
+}: TextareaInputProps = {}): Child {
+  const control = Textarea(props);
+  if (label === undefined && hint === undefined && error === undefined) {
+    return control;
+  }
+  return Field({ ...fieldProps, control, label, hint, error });
+}
+
+/** One declarative native option for `SelectInput`. */
+export interface SelectOption {
+  readonly label: Child;
+  readonly value: string;
+  readonly disabled?: boolean;
+}
+
+/** Native select props, optional items, and optional field decorations. */
+export interface SelectInputProps
+  extends ElementProps<HTMLSelectElement>, FieldDecorations {
+  readonly items?: readonly SelectOption[];
+}
+
+/** Creates a select, wrapped in `Field` when decorations are supplied. */
+export function SelectInput({
+  label,
+  hint,
+  error,
+  fieldProps,
+  items,
+  children,
+  ...props
+}: SelectInputProps = {}): Child {
+  const control = Select({
+    ...props,
+    children: [
+      items?.map((item) =>
+        Option({
+          value: item.value,
+          disabled: item.disabled,
+          children: item.label,
+        }),
+      ),
+      children,
+    ],
+  });
+  if (label === undefined && hint === undefined && error === undefined) {
+    return control;
+  }
+  return Field({ ...fieldProps, control, label, hint, error });
+}
+
+/** Native choice input props with required accessible label content. */
+export interface ChoiceProps extends ElementProps<HTMLInputElement> {
+  readonly label: Child;
+  readonly hint?: Child;
+}
+
+function choiceInput(
+  type: "checkbox" | "radio",
+  { label, hint, ...props }: ChoiceProps,
+): HTMLDivElement {
+  const id =
+    typeof props.id === "string" && props.id ? props.id : nextFieldId();
+  const hintId = hint === undefined ? undefined : `${id}-hint`;
+  const control = Input({
+    ...props,
+    id,
+    type,
+    "aria-describedby": hintId,
+  });
+  return Div({
+    "data-flub-choice": type,
+    children: [
+      control,
+      Label({ htmlFor: id, children: label }),
+      hint === undefined ? null : Small({ id: hintId, children: hint }),
+    ],
+  });
+}
+
+/** Creates a labelled checkbox and optional hint. */
+export const Checkbox = (props: ChoiceProps): HTMLDivElement =>
+  choiceInput("checkbox", props);
+/** Creates a labelled radio input and optional hint. */
+export const Radio = (props: ChoiceProps): HTMLDivElement =>
+  choiceInput("radio", props);
+
+/** Creates a checkbox with switch semantics. */
+export function Switch(props: ChoiceProps): HTMLDivElement {
+  const { label, hint, ...inputProps } = props;
+  return choiceInput("checkbox", {
+    ...inputProps,
+    label,
+    hint,
+    role: "switch",
+  });
+}
+```
+
+
+---
+
+Source: src/components/forms.ts
+
+```ts
+import { type Child, type ElementProps, type MaybeReactive } from "../dom.js";
+import { A, Button, Form } from "../elements.js";
+
+/** Native button props with flub child content. */
+export interface ButtonProps extends ElementProps<HTMLButtonElement> {
+  readonly children?: Child;
+}
+
+/** Creates a native button that defaults to `type="button"`. */
+export function Btn({
+  type = "button",
+  ...props
+}: ButtonProps = {}): HTMLButtonElement {
+  return Button({ type, ...props });
+}
+
+/** Native anchor props with a required, optionally reactive href. */
+export interface LinkProps extends ElementProps<HTMLAnchorElement> {
+  readonly children?: Child;
+  readonly href: MaybeReactive<string>;
+}
+
+/** Creates a native link with a required destination. */
+export function Link(props: LinkProps): HTMLAnchorElement {
+  return A(props);
+}
+
+/** Button props requiring an accessible label for icon-only content. */
+export interface IconButtonProps extends ButtonProps {
+  readonly label: MaybeReactive<string>;
+}
+
+/** Creates a button whose accessible name comes from `label`. */
+export function IconButton({
+  label,
+  ...props
+}: IconButtonProps): HTMLButtonElement {
+  return Btn({ ...props, "aria-label": label });
+}
+
+/** One named submitted value, preserving repeated field names. */
+export type FormValue = FormDataEntryValue | FormDataEntryValue[];
+export type FormValues = Record<string, FormValue>;
+
+/** Props for a form that parses native FormData on submission. */
+export interface ManagedFormProps extends Omit<
+  ElementProps<HTMLFormElement>,
+  "onSubmit"
+> {
+  readonly fields?: Child;
+  readonly children?: Child;
+  readonly onSubmit: (
+    event: SubmitEvent,
+    values: FormValues,
+    data: FormData,
+  ) => void;
+}
+
+function formValues(data: FormData): FormValues {
+  const values: FormValues = Object.create(null) as FormValues;
+  for (const [name, value] of data.entries()) {
+    const existing = values[name];
+    if (existing === undefined) values[name] = value;
+    else if (Array.isArray(existing)) existing.push(value);
+    else values[name] = [existing, value];
+  }
+  return values;
+}
+
+/** Prevents navigation and supplies both object and native FormData values. */
+export function ManagedForm({
+  fields,
+  children,
+  onSubmit,
+  ...props
+}: ManagedFormProps): HTMLFormElement {
+  return Form({
+    ...props,
+    children: [fields, children],
+    onSubmit: (event: SubmitEvent) => {
+      event.preventDefault();
+      const data = new FormData(event.currentTarget as HTMLFormElement);
+      onSubmit(event, formValues(data), data);
+    },
+  });
+}
+```
+
+
+---
+
+Source: src/components/layout.ts
+
+```ts
+import {
+  type Child,
+  type ElementProps,
+  type MaybeReactive,
+  type StyleValue,
+} from "../dom.js";
+import { Div } from "../elements.js";
+
+type StyleObject = Exclude<StyleValue, string | null | undefined>;
+type Space = MaybeReactive<string | number | null | undefined>;
+
+function withLayout(
+  style: StyleObject | undefined,
+  layout: StyleObject,
+): StyleObject {
+  return { ...layout, ...style };
+}
+
+/** Props for the neutral native div layout primitive. */
+export interface BoxProps extends ElementProps<HTMLDivElement> {
+  readonly children?: Child;
+}
+
+/** Creates a neutral div while preserving native props. */
+export function Box(props: BoxProps = {}): HTMLDivElement {
+  return Div(props);
+}
+
+/** Declarative flexbox props merged with native div props. */
+export interface FlexProps extends BoxProps {
+  readonly gap?: Space;
+  readonly rowGap?: Space;
+  readonly columnGap?: Space;
+  readonly direction?: MaybeReactive<
+    "row" | "row-reverse" | "column" | "column-reverse"
+  >;
+  readonly wrap?: MaybeReactive<
+    "nowrap" | "wrap" | "wrap-reverse" | null | undefined
+  >;
+  readonly justify?: MaybeReactive<string | null | undefined>;
+  readonly align?: MaybeReactive<string | null | undefined>;
+  readonly inline?: boolean;
+  readonly style?: StyleObject;
+}
+
+/** Creates a flex or inline-flex container. */
+export function Flex({
+  children,
+  gap,
+  rowGap,
+  columnGap,
+  direction = "row",
+  wrap,
+  justify,
+  align,
+  inline = false,
+  style,
+  ...props
+}: FlexProps = {}): HTMLDivElement {
+  return Div({
+    ...props,
+    children,
+    style: withLayout(style, {
+      display: inline ? "inline-flex" : "flex",
+      gap,
+      rowGap,
+      columnGap,
+      flexDirection: direction,
+      flexWrap: wrap,
+      justifyContent: justify,
+      alignItems: align,
+    }),
+  });
+}
+
+/** Creates a horizontal flex container. */
+export function Row(props: Omit<FlexProps, "direction"> = {}): HTMLDivElement {
+  return Flex({ ...props, direction: "row" });
+}
+
+/** Creates a vertical flex container. */
+export function Column(
+  props: Omit<FlexProps, "direction"> = {},
+): HTMLDivElement {
+  return Flex({ ...props, direction: "column" });
+}
+
+/** Declarative CSS grid props merged with native div props. */
+export interface GridProps extends BoxProps {
+  readonly columns?: MaybeReactive<string | null | undefined>;
+  readonly rows?: MaybeReactive<string | null | undefined>;
+  readonly gap?: Space;
+  readonly rowGap?: Space;
+  readonly columnGap?: Space;
+  readonly justify?: MaybeReactive<string | null | undefined>;
+  readonly align?: MaybeReactive<string | null | undefined>;
+  readonly inline?: boolean;
+  readonly style?: StyleObject;
+}
+
+/** Creates a grid or inline-grid container. */
+export function Grid({
+  children,
+  columns,
+  rows,
+  gap,
+  rowGap,
+  columnGap,
+  justify,
+  align,
+  inline = false,
+  style,
+  ...props
+}: GridProps = {}): HTMLDivElement {
+  return Div({
+    ...props,
+    children,
+    style: withLayout(style, {
+      display: inline ? "inline-grid" : "grid",
+      gridTemplateColumns: columns,
+      gridTemplateRows: rows,
+      gap,
+      rowGap,
+      columnGap,
+      justifyItems: justify,
+      alignItems: align,
+    }),
+  });
+}
+
+export type ClusterProps = Omit<FlexProps, "direction" | "wrap">;
+
+/** A wrapping row for tags, actions, navigation, and other inline groups. */
+export function Cluster(props: ClusterProps = {}): HTMLDivElement {
+  return Flex({ ...props, direction: "row", wrap: "wrap" });
+}
+
+/** Props for centering content in a grid container. */
+export interface CenterProps extends BoxProps {
+  readonly inline?: boolean;
+  readonly style?: StyleObject;
+}
+
+/** Centers content on both axes. */
+export function Center({
+  children,
+  inline = false,
+  style,
+  ...props
+}: CenterProps = {}): HTMLDivElement {
+  return Div({
+    ...props,
+    children,
+    style: withLayout(style, {
+      display: inline ? "inline-grid" : "grid",
+      placeItems: "center",
+    }),
+  });
+}
+
+/** Props for a centered, width-constrained content container. */
+export interface ContainerProps extends BoxProps {
+  readonly maxWidth?: Space;
+  readonly gutter?: Space;
+  readonly style?: StyleObject;
+}
+
+/** Creates a centered container with reactive max width and gutter. */
+export function Container({
+  children,
+  maxWidth = "72rem",
+  gutter = "1rem",
+  style,
+  ...props
+}: ContainerProps = {}): HTMLDivElement {
+  return Div({
+    ...props,
+    children,
+    style: withLayout(style, {
+      width: "100%",
+      maxWidth,
+      marginInline: "auto",
+      paddingInline: gutter,
+    }),
+  });
+}
+
+/** Props for an assistive-technology-hidden flexible spacer. */
+export interface SpacerProps extends Omit<BoxProps, "children"> {
+  readonly style?: StyleObject;
+}
+
+/** Creates a flexible spacer for flex layouts. */
+export function Spacer({ style, ...props }: SpacerProps = {}): HTMLDivElement {
+  return Div({
+    ...props,
+    "aria-hidden": "true",
+    style: withLayout(style, { flex: "1 1 auto" }),
+  });
+}
+
+/** Props for content constrained to a CSS aspect ratio. */
+export interface AspectRatioProps extends BoxProps {
+  readonly ratio?: MaybeReactive<string | number>;
+  readonly style?: StyleObject;
+}
+
+/** Creates a native div with a configurable aspect ratio. */
+export function AspectRatio({
+  children,
+  ratio = "16 / 9",
+  style,
+  ...props
+}: AspectRatioProps = {}): HTMLDivElement {
+  return Div({
+    ...props,
+    children,
+    style: withLayout(style, { aspectRatio: ratio }),
+  });
+}
+```
+
+
+---
+
+Source: src/components/typography.ts
+
+```ts
+import {
+  element,
+  type Child,
+  type ElementProps,
+  type StyleValue,
+} from "../dom.js";
+import { Code, Div, H, Pre, Span } from "../elements.js";
+
+/** Native tags supported by the polymorphic `Text` primitive. */
+export type TextTag =
+  | "span"
+  | "p"
+  | "small"
+  | "strong"
+  | "em"
+  | "code"
+  | "h1"
+  | "h2"
+  | "h3"
+  | "h4"
+  | "h5"
+  | "h6";
+
+/** Polymorphic text props. */
+export interface TextProps extends ElementProps<HTMLElement> {
+  readonly as?: TextTag;
+  readonly children?: Child;
+}
+
+/** Creates semantic text using a selected native tag. */
+export function Text({ as = "p", ...props }: TextProps = {}): HTMLElement {
+  return element(as, props);
+}
+
+/** Native heading props with a runtime-selectable level. */
+export interface HeadingProps extends ElementProps<HTMLHeadingElement> {
+  readonly level?: 1 | 2 | 3 | 4 | 5 | 6;
+  readonly children?: Child;
+}
+
+/** Creates a semantic heading at the selected level. */
+export function Heading({
+  level = 2,
+  ...props
+}: HeadingProps = {}): HTMLHeadingElement {
+  return H({ ...props, h: level });
+}
+
+type StyleObject = Exclude<StyleValue, string | null | undefined>;
+
+export interface VisuallyHiddenProps extends ElementProps<HTMLSpanElement> {
+  readonly style?: StyleObject;
+}
+
+/** Hides content visually while keeping it available to assistive technology. */
+export function VisuallyHidden({
+  style,
+  ...props
+}: VisuallyHiddenProps = {}): HTMLSpanElement {
+  return Span({
+    ...props,
+    style: {
+      position: "absolute",
+      width: 1,
+      height: 1,
+      padding: 0,
+      margin: -1,
+      overflow: "hidden",
+      clip: "rect(0, 0, 0, 0)",
+      whiteSpace: "nowrap",
+      border: 0,
+      ...style,
+    },
+  });
+}
+
+/** Props for an accessible horizontal or vertical separator. */
+export interface SeparatorProps extends ElementProps<HTMLDivElement> {
+  readonly orientation?: "horizontal" | "vertical";
+}
+
+/** Creates an ARIA separator with explicit orientation. */
+export function Separator({
+  orientation = "horizontal",
+  ...props
+}: SeparatorProps = {}): HTMLElement {
+  return Div({
+    ...props,
+    role: "separator",
+    "aria-orientation": orientation,
+  });
+}
+
+/** Props for preformatted code with an optional language class. */
+export interface CodeBlockProps extends Omit<
+  ElementProps<HTMLPreElement>,
+  "children"
+> {
+  readonly code: Child;
+  readonly language?: string;
+  readonly codeProps?: ElementProps<HTMLElement>;
+}
+
+/** Creates semantic `pre > code` content. */
+export function CodeBlock({
+  code,
+  language,
+  codeProps,
+  ...props
+}: CodeBlockProps): HTMLPreElement {
+  const languageClass = language ? `language-${language}` : undefined;
+  return Pre({
+    ...props,
+    children: Code({
+      ...codeProps,
+      class: codeProps?.class ?? languageClass,
+      children: code,
+    }),
+  });
+}
+```
+
+
+---
+
+Source: src/components.ts
+
+```ts
+export * from "./components/collections.js";
+export * from "./components/disclosure.js";
+export * from "./components/fields.js";
+export * from "./components/forms.js";
+export * from "./components/layout.js";
+export * from "./components/typography.js";
+```
+
+
+---
+
+Source: src/core.ts
+
+```ts
+export {
+  App,
+  Frag,
+  component,
+  element,
+  enhance,
+  mount,
+  normalizeChild,
+} from "./dom.js";
+export type {
+  Child,
+  ClassValue,
+  Component,
+  ElementProps,
+  EventBinding,
+  MaybeReactive,
+  MountTarget,
+  PrimitiveChild,
+  Readable,
+  StyleValue,
+} from "./dom.js";
+export { ErrorBoundary, For, Portal, Show } from "./control-flow.js";
+export type {
+  ErrorBoundaryProps,
+  ForOptions,
+  PortalProps,
+} from "./control-flow.js";
+export { createContext, provide, useContext } from "./context.js";
+export type { Context } from "./context.js";
+export {
+  createRoot,
+  onCleanup,
+  onMount,
+  setUnhandledErrorHandler,
+} from "./owner.js";
+export type { Cleanup, UnhandledErrorHandler } from "./owner.js";
+export {
+  batch,
+  computed,
+  effect,
+  flushEffects,
+  nextTick,
+  signal,
+  untrack,
+} from "./reactive.js";
+export type { Accessor, Signal } from "./reactive.js";
+export { resource } from "./resource.js";
+export type { Resource, ResourceContext, ResourceOptions } from "./resource.js";
+export * from "./elements.js";
+```
+
+
+---
+
+Source: src/index.ts
+
+```ts
+export * from "./core.js";
+export * from "./components.js";
+```
+
+
+---
+
+Source: src/static-adapter.ts
+
+```ts
+export { withDOMEnvironment, type DOMEnvironment } from "./platform.js";
+```
+
+
+---
+
+Source: packages/static/src/render.ts
+
+```ts
+import { createRoot, normalizeChild, type Component } from "flub.js";
+import { withDOMEnvironment } from "flub.js/static-adapter";
+import { parseHTML } from "linkedom";
+
+const MARKERS = new Set([
+  "flub",
+  "/flub",
+  "flub-error-boundary",
+  "/flub-error-boundary",
+  "flub-for",
+  "/flub-for",
+  "flub-portal",
+  "flub-portal-root",
+  "/flub-portal-root",
+  "flub-root",
+  "/flub-root",
+  "flub-show",
+  "/flub-show",
+]);
+
+function removeMarkers(node: Node): void {
+  for (const child of [...node.childNodes]) {
+    if (child.nodeType === 8 && MARKERS.has(child.nodeValue ?? "")) {
+      child.parentNode?.removeChild(child);
+    } else {
+      removeMarkers(child);
+    }
+  }
+}
+
+/** Renders a flub component's initial DOM to an HTML string. */
+export function renderToString<P>(component: Component<P>, props: P): string;
+export function renderToString(component: Component<void>): string;
+export function renderToString<P>(component: Component<P>, props?: P): string {
+  const { document, window } = parseHTML(
+    "<!doctype html><html><head></head><body></body></html>",
+  );
+  const environment = {
+    document: document as unknown as Document,
+    Node: window.Node as unknown as typeof Node,
+    Text: window.Text as unknown as typeof Text,
+    mode: "static" as const,
+  };
+
+  return withDOMEnvironment(environment, () =>
+    createRoot((dispose) => {
+      const container = environment.document.createElement("div");
+
+      try {
+        const child = (component as (value: P | undefined) => Node)(props);
+        container.appendChild(normalizeChild(child));
+        removeMarkers(container);
+        return container.innerHTML;
+      } finally {
+        dispose();
+      }
+    }),
+  );
+}
+```
+
+
+---
+
+Source: packages/static/src/vite.ts
+
+```ts
+import { build } from "esbuild";
+import { dirname, extname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Plugin, ResolvedConfig, ViteDevServer } from "vite";
+
+/** Entry module and optional HTML outlet marker for one static page. */
+export interface StaticPageOptions {
+  readonly entry: string;
+  readonly outlet?: string;
+}
+
+/** Maps output HTML paths to flub static page entries. */
+export interface FlubStaticOptions {
+  readonly pages: Readonly<Record<string, string | StaticPageOptions>>;
+}
+
+interface ResolvedPage {
+  readonly entry: string;
+  readonly outlet: string;
+}
+
+interface RenderedEntry {
+  readonly html: string;
+  readonly inputs: readonly string[];
+}
+
+const DEFAULT_OUTLET = "<!--flub-static-->";
+
+function rendererPath(): string {
+  const modulePath = fileURLToPath(import.meta.url);
+  return resolve(dirname(modulePath), `render${extname(modulePath)}`);
+}
+
+async function renderEntry(
+  entry: string,
+  root: string,
+): Promise<RenderedEntry> {
+  const result = await build({
+    absWorkingDir: root,
+    bundle: true,
+    format: "esm",
+    metafile: true,
+    platform: "node",
+    target: "node20",
+    write: false,
+    stdin: {
+      contents: [
+        `import Page from ${JSON.stringify(entry)};`,
+        `import { renderToString } from ${JSON.stringify(rendererPath())};`,
+        "export default renderToString(Page);",
+      ].join("\n"),
+      loader: "ts",
+      resolveDir: dirname(entry),
+      sourcefile: "flub-static-entry.ts",
+    },
+  });
+  const output = result.outputFiles[0];
+  if (!output) throw new Error("@flub/static did not produce a server bundle.");
+
+  const encoded = Buffer.from(output.text).toString("base64");
+  const module = (await import(
+    `data:text/javascript;base64,${encoded}#${Date.now()}`
+  )) as { readonly default?: unknown };
+  if (typeof module.default !== "string") {
+    throw new TypeError("A static page entry must default-export a component.");
+  }
+  return {
+    html: module.default,
+    inputs: Object.keys(result.metafile.inputs),
+  };
+}
+
+/** Creates the Vite plugin that renders selected flub pages into their HTML. */
+export function flubStatic(options: FlubStaticOptions): Plugin {
+  let config: ResolvedConfig;
+  let pages = new Map<string, ResolvedPage>();
+  let server: ViteDevServer | undefined;
+  const watchedInputs = new Set<string>();
+
+  return {
+    name: "flub-static",
+    enforce: "pre",
+    configResolved(resolvedConfig) {
+      config = resolvedConfig;
+      pages = new Map(
+        Object.entries(options.pages).map(([htmlPath, page]) => {
+          const normalized = typeof page === "string" ? { entry: page } : page;
+          return [
+            resolve(config.root, htmlPath),
+            {
+              entry: resolve(config.root, normalized.entry),
+              outlet: normalized.outlet ?? DEFAULT_OUTLET,
+            },
+          ];
+        }),
+      );
+    },
+    configureServer(devServer) {
+      server = devServer;
+      for (const page of pages.values()) watchedInputs.add(page.entry);
+      devServer.watcher.add([...watchedInputs]);
+      const reload = (file: string) => {
+        if (watchedInputs.has(file)) {
+          devServer.ws.send({ type: "full-reload", path: "*" });
+        }
+      };
+      devServer.watcher.on("change", reload);
+      return () => {
+        devServer.watcher.off("change", reload);
+        server = undefined;
+      };
+    },
+    transformIndexHtml: {
+      order: "pre",
+      async handler(html, context) {
+        const page = pages.get(resolve(context.filename));
+        if (!page) return;
+        if (!html.includes(page.outlet)) {
+          throw new Error(
+            `Static page ${context.filename} is missing ${page.outlet}.`,
+          );
+        }
+
+        const rendered = await renderEntry(page.entry, config.root);
+        for (const input of rendered.inputs) {
+          if (!input.includes("node_modules") && !input.startsWith("<")) {
+            const file = resolve(config.root, input);
+            watchedInputs.add(file);
+            server?.watcher.add(file);
+          }
+        }
+        return html.replace(page.outlet, rendered.html);
+      },
+    },
+  };
+}
+```
+
+
+---
+
+Source: packages/static/src/index.ts
+
+```ts
+export { renderToString } from "./render.js";
+```

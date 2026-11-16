@@ -10,7 +10,7 @@ assert.match(html, /<h1>Reactive UI\./, "guide heading must be static HTML");
 const mainHtml = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] ?? "";
 assert.equal(
   [...mainHtml.matchAll(/<section\b/g)].length,
-  10,
+  11,
   "all guide sections must be static HTML",
 );
 assert.doesNotMatch(html, /<!--flub(?:-|-->|\/)/, "markers must be removed");

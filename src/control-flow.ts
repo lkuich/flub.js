@@ -24,16 +24,19 @@ import {
   type Signal,
 } from "./reactive.js";
 
+/** Key selection and empty state for a `For()` collection. */
 export interface ForOptions<T, K> {
   readonly key?: (item: T, index: number) => K;
   readonly fallback?: () => Child;
 }
 
+/** Content and fallback factories for an owned error boundary. */
 export interface ErrorBoundaryProps {
   readonly children: () => Child;
   readonly fallback: (error: unknown, reset: () => void) => Child;
 }
 
+/** Target and content factory for a logical-owner-preserving portal. */
 export interface PortalProps {
   readonly target: MountTarget;
   readonly children: () => Child;
@@ -65,6 +68,7 @@ function combineErrors(
   return new AggregateError([primary, secondary], message);
 }
 
+/** Contains synchronous and scheduled errors from an owned subtree. */
 export function ErrorBoundary({
   children,
   fallback,
@@ -189,6 +193,7 @@ export function ErrorBoundary({
   return fragment;
 }
 
+/** Renders content into another DOM target while retaining logical ownership. */
 export function Portal({
   target,
   children,
@@ -267,6 +272,7 @@ function insertRecords<T, K>(
   }
 }
 
+/** Owns one conditional branch and disposes it whenever the condition changes. */
 export function Show(
   when: () => unknown,
   truthy: () => Child,
@@ -333,6 +339,7 @@ export function Show(
   return fragment;
 }
 
+/** Reconciles keyed native nodes while preserving item identity and ownership. */
 export function For<T, K = T>(
   items: () => Iterable<T>,
   render: (item: Accessor<T>, index: Accessor<number>) => Child,
